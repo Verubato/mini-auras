@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.46.0
+
+- Added FlareUI support to the portraits module, on the player, target, and focus frames.
+
 ## 5.45.0
 
 - Added an All ranks option to personal auras on WoW Forever, so one spell ID tracks every rank of that spell. It is on for new groups.
