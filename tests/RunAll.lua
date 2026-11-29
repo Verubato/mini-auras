@@ -69,6 +69,7 @@ local testFiles = {
     "tests/Modules/TestAlertsLateMedia.lua",
     "tests/Modules/TestPortraitDisplay.lua",
     "tests/Modules/TestPortraitEllesmereMask.lua",
+    "tests/Modules/TestPortraitFlareUI.lua",
     "tests/Modules/TestUnitFrameRetarget.lua",
     "tests/Modules/TestUnitFrameWarmup.lua",
     "tests/Modules/TestUnitFrameProfiles.lua",

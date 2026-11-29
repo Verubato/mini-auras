@@ -1057,8 +1057,8 @@ curated lists, so they can surface a spell that no other display lists. Disarm i
 exception and stays list-driven.
 
 Supported portrait providers: Blizzard frames, ElvUI, TPerl, UUF (Unhalted Unit Frames),
-MSUF, Ellesmere UI Unit Frames, EnhancedQoL, Shadowed Unit Frames. Every provider covers the
-pet portrait except ElvUI and TPerl, which cover player, target and focus only.
+MSUF, Ellesmere UI Unit Frames, EnhancedQoL, Shadowed Unit Frames, FlareUI. Every provider covers the
+pet portrait except ElvUI, TPerl, and FlareUI, which cover player, target, and focus only.
 
 Since 5.39.1 the icons and their cooldown swipes are cut with whatever mask the frame already
 clips its portrait with, rather than a round one, which is what a detached Ellesmere UI portrait
@@ -1374,7 +1374,7 @@ API (see below). There is also a power-user path: saved variables named `Anchor1
 Blizzard's CompactArenaFrame.
 
 **Portraits**: Blizzard, ElvUI, TPerl, UUF, MSUF, Ellesmere UI Unit Frames, EnhancedQoL,
-Shadowed Unit Frames.
+Shadowed Unit Frames, FlareUI.
 
 **Nameplate addons**: MiniAuras draws on the game's nameplates, so it works alongside
 BetterBlizzPlates, Platynator, Plater and similar. For plates resized by another addon, see

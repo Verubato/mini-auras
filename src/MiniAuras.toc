@@ -5,7 +5,7 @@
 ## Author: Verz
 ## Version: 5.45.0
 ## SavedVariables: MiniAurasDB
-## OptionalDeps: MiniCC, ElvUI, Grid2, DandersFrames, FrameSort, Masque, TPerl, TidyPlates_ThreatPlates, VuhDo, BuzzardFrames, NDui, EllesmereUIUnitFrames
+## OptionalDeps: MiniCC, ElvUI, Grid2, DandersFrames, FrameSort, Masque, TPerl, TidyPlates_ThreatPlates, VuhDo, BuzzardFrames, NDui, EllesmereUIUnitFrames, FlareUI
 ## IconTexture: Interface\AddOns\MiniAuras\Icon.blp
 ## X-Curse-Project-ID: 1439482
 ## X-Wago-ID: YK9brjGL

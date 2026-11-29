@@ -298,6 +298,29 @@ local function GetEQolFrame(unit)
 	return frame, portrait
 end
 
+---@param unit string
+---@return table? unitFrame
+---@return table? portrait
+---@return table? mask round mask in ring styles, nil when the portrait is square.
+local function GetFlareUIFrame(unit)
+	local api = _G.FlareUI_UnitFramesAPI
+	if type(api) ~= "table" or type(api.version) ~= "number" or api.version < 1 then
+		return nil, nil
+	end
+
+	local frame = api:GetFrame(unit)
+	if not frame or (frame.IsForbidden and frame:IsForbidden()) then
+		return nil, nil
+	end
+
+	local portrait, mask = api:GetPortrait(unit)
+	if not portrait then
+		return nil, nil
+	end
+
+	return frame, portrait, mask
+end
+
 ---@return table? unitFrame
 ---@return table? portrait
 local function GetElvUIFrame(unit)
@@ -581,6 +604,29 @@ local function AttachSUFFrame(unit)
 	Register(unit, container)
 end
 
+---@param unit string
+local function AttachFlareUIFrame(unit)
+	local flareFrame, flarePortrait, flareMask = GetFlareUIFrame(unit)
+
+	if not flareFrame or not flarePortrait then
+		return
+	end
+
+	-- A ring mask clips to the portrait's exact rect, so the icons must cover it with no inset.
+	local flush = flareMask ~= nil
+	local container = display:CreateContainer(flareFrame, flarePortrait, unit, { 0.07, 0.93, 0.07, 0.93 }, flareMask, nil, flush)
+	if not container then return end
+	local portraitLevel = flarePortrait.GetFrameLevel and flarePortrait:GetFrameLevel()
+		or flareFrame:GetFrameLevel()
+		or 0
+	container.Frame:SetFrameLevel(portraitLevel + 10)
+
+	StretchSlotsOverPortrait(container, flarePortrait, 0.07, 0.93, flareMask)
+
+	RegisterUnitUpdate(unit, container)
+	Register(unit, container)
+end
+
 -- Third-party attach functions and the units each one supports. Every addon gets a look at every
 -- unit, and whichever is actually loaded is the one that attaches.
 local THIRD_PARTY_ATTACH = { -- luaconv: references the attach functions above
@@ -591,6 +637,7 @@ local THIRD_PARTY_ATTACH = { -- luaconv: references the attach functions above
 	{ Attach = AttachEllesmereUIFrame,  Units = { "player", "target", "focus", "pet" } },
 	{ Attach = AttachEQolFrame,         Units = { "player", "target", "focus", "pet" } },
 	{ Attach = AttachSUFFrame,          Units = { "player", "target", "focus", "pet" } },
+	{ Attach = AttachFlareUIFrame,      Units = { "player", "target", "focus" } },
 }
 
 ---Builds the unit's frame on first use, then attaches or detaches it to follow its switch.
