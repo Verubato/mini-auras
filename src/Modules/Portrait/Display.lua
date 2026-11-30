@@ -20,6 +20,10 @@ addon.Modules.Portrait = addon.Modules.Portrait or {}
 local M = {}
 addon.Modules.Portrait.Display = M
 
+-- Trimmed off an inset icon's width and height, 2px per side, to keep it off border art drawn
+-- over the portrait.
+M.PortraitInset = 4
+
 -- A portrait shows one icon and aura presence is secret, so the engine has to pick the winner.
 -- Each category gets its own single-icon container and they stack on top of each other.
 
@@ -416,8 +420,7 @@ function M:CreateContainer(unitFrame, portrait, unit, texCoord, mask, portraitLa
 	local h = portrait:GetHeight()
 	if issecretvalue(w) or issecretvalue(h) then return nil end
 
-	-- The 2px inset keeps an icon off border art drawn over the portrait.
-	local inset = (portraitLayer or flush) and 0 or 4
+	local inset = (portraitLayer or flush) and 0 or M.PortraitInset
 	local size = math.min(w - inset, h - inset)
 	if size <= 0 then size = 32 end
 

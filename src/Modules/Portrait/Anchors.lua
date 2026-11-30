@@ -10,6 +10,10 @@ local BLIZZARD_UNITS = { "player", "target", "focus", "pet" }
 
 local BLIZZARD_KEY = "blizzard"
 
+local FLARE_UNITS = { "player", "target", "focus" }
+local FLARE_UNIT_SET = { player = true, target = true, focus = true }
+local FLARE_CALLBACK_OWNER = "MiniAuras"
+
 -- A unit is built the first time it is switched on, and never twice. Switching it off later keeps
 -- the frames and only undoes what was done to the unit frame, so switching it on reuses them.
 ---@type table<string, boolean>
@@ -22,6 +26,19 @@ local thirdPartyBuilt = {}
 local attachments = {}
 -- Which frame the attach function running right now hangs off.
 local currentKey
+
+local flareRegistered = false
+-- The portrait and mask the provider last reported, by unit.
+---@type table<string, table>
+local flarePortraits = {}
+---@type table<string, table>
+local flareMasks = {}
+-- One attachment key per portrait and mask pair, so a shape seen before reuses its container.
+---@type table<table, table<any, table>>
+local flareKeys = {}
+-- The key of each unit's current attachment.
+---@type table<string, table>
+local flareCurrent = {}
 
 ---@class PortraitAnchors
 local M = {}
@@ -92,9 +109,41 @@ end
 ---@param container IconSlotContainer
 local function RegisterUnitUpdate(unit, container)
 	if unit == "target" or unit == "focus" then
+		local key = currentKey
 		observer:RegisterUnitUpdate(unit, function()
+			local attachment = attachments[unit] and attachments[unit][key]
+			-- A detached container keeps its frames, so a kick drawn on it would still show.
+			if attachment and not attachment.Attached then
+				return
+			end
+
 			display:UpdateKickIcon(unit, container)
 		end)
+	end
+end
+
+---@param container IconSlotContainer
+---@param width number
+---@param height number
+---@param inset number
+local function ResizeIcons(container, width, height, inset)
+	if issecretvalue(width) or issecretvalue(height) then return end
+	local size = math.min(width - inset, height - inset)
+	if size <= 0 then return end
+
+	container:SetIconSize(size)
+	for _, auraDisplay in ipairs(container.AuraDisplay.Displays) do
+		auraDisplay:SetIconSize(size)
+	end
+end
+
+---Brings the icons up on containers attached outside the module's own Apply.
+local function RefreshDisplay()
+	display:EnsureFrames()
+	display:ApplyOptions()
+
+	if display:IsTestMode() then
+		display:RefreshTestIcons()
 	end
 end
 
@@ -298,13 +347,23 @@ local function GetEQolFrame(unit)
 	return frame, portrait
 end
 
+---@return table? api
+local function GetFlareUIAPI()
+	local api = _G.FlareUI_UnitFramesAPI
+	if type(api) ~= "table" or type(api.version) ~= "number" or api.version < 1 then
+		return nil
+	end
+
+	return api
+end
+
 ---@param unit string
 ---@return table? unitFrame
 ---@return table? portrait
 ---@return table? mask round mask in ring styles, nil when the portrait is square.
 local function GetFlareUIFrame(unit)
-	local api = _G.FlareUI_UnitFramesAPI
-	if type(api) ~= "table" or type(api.version) ~= "number" or api.version < 1 then
+	local api = GetFlareUIAPI()
+	if not api then
 		return nil, nil
 	end
 
@@ -548,14 +607,7 @@ local function AttachEllesmereUIFrame(unit)
 
 	-- EllesmereUI resizes the backdrop after we first read it.
 	euiPortrait:HookScript("OnSizeChanged", function(_, width, height)
-		if issecretvalue(width) or issecretvalue(height) then return end
-		local size = math.min(width, height)
-		if size <= 0 then return end
-
-		container:SetIconSize(size)
-		for _, auraDisplay in ipairs(container.AuraDisplay.Displays) do
-			auraDisplay:SetIconSize(size)
-		end
+		ResizeIcons(container, width, height, 0)
 	end)
 
 	RegisterUnitUpdate(unit, container)
@@ -605,13 +657,10 @@ local function AttachSUFFrame(unit)
 end
 
 ---@param unit string
-local function AttachFlareUIFrame(unit)
-	local flareFrame, flarePortrait, flareMask = GetFlareUIFrame(unit)
-
-	if not flareFrame or not flarePortrait then
-		return
-	end
-
+---@param flareFrame table
+---@param flarePortrait table
+---@param flareMask table?
+local function BuildFlareUIFrame(unit, flareFrame, flarePortrait, flareMask)
 	-- A ring mask clips to the portrait's exact rect, so the icons must cover it with no inset.
 	local flush = flareMask ~= nil
 	local container = display:CreateContainer(flareFrame, flarePortrait, unit, { 0.07, 0.93, 0.07, 0.93 }, flareMask, nil, flush)
@@ -625,6 +674,23 @@ local function AttachFlareUIFrame(unit)
 
 	RegisterUnitUpdate(unit, container)
 	Register(unit, container)
+end
+
+---Attaches once at load, for provider versions without the portrait callback.
+---@param unit string
+local function AttachFlareUIFrame(unit)
+	local api = GetFlareUIAPI()
+	if api and api.RegisterCallback then
+		return
+	end
+
+	local flareFrame, flarePortrait, flareMask = GetFlareUIFrame(unit)
+
+	if not flareFrame or not flarePortrait then
+		return
+	end
+
+	BuildFlareUIFrame(unit, flareFrame, flarePortrait, flareMask)
 end
 
 -- Third-party attach functions and the units each one supports. Every addon gets a look at every
@@ -667,12 +733,7 @@ local function Follow(unit, key, build)
 				build(unit)
 
 				if not immediate then
-					display:EnsureFrames()
-					display:ApplyOptions()
-
-					if display:IsTestMode() then
-						display:RefreshTestIcons()
-					end
+					RefreshDisplay()
 				end
 			end
 		end, "MiniAurasPortraitBuild" .. unit)
@@ -682,6 +743,136 @@ local function Follow(unit, key, build)
 		currentKey = key
 		build(unit)
 	end
+end
+
+---@param portrait table
+---@param mask table?
+---@return table key
+local function FlareKey(portrait, mask)
+	local byMask = flareKeys[portrait]
+	if not byMask then
+		byMask = {}
+		flareKeys[portrait] = byMask
+	end
+
+	local maskKey = mask or false
+	local key = byMask[maskKey]
+	if not key then
+		key = {}
+		byMask[maskKey] = key
+	end
+
+	return key
+end
+
+---Moves a unit's icons onto the portrait and mask the provider last reported, or takes them off
+---when it reported none.
+---@param unit string
+---@return boolean changed whether an attachment came on or went off.
+local function SyncFlareUnit(unit)
+	local portrait = flarePortraits[unit]
+	local mask = flareMasks[unit]
+	local key = portrait and FlareKey(portrait, mask)
+	local current = flareCurrent[unit]
+	local changed = false
+
+	if current and current ~= key then
+		Detach(attachments[unit][current])
+		flareCurrent[unit] = nil
+		changed = true
+	end
+
+	if not key then
+		return changed
+	end
+
+	local attachment = attachments[unit] and attachments[unit][key]
+	local wasAttached = attachment ~= nil and attachment.Attached
+
+	-- CreateContainer gives up on a secret size after building, so wait for a readable one.
+	if not attachment and (issecretvalue(portrait:GetWidth()) or issecretvalue(portrait:GetHeight())) then
+		return changed
+	end
+
+	Follow(unit, key, function()
+		local api = GetFlareUIAPI()
+		local frame = api and api:GetFrame(unit)
+		if frame and not (frame.IsForbidden and frame:IsForbidden()) then
+			BuildFlareUIFrame(unit, frame, portrait, mask)
+		end
+	end)
+
+	attachment = attachments[unit] and attachments[unit][key]
+	if not attachment then
+		return changed
+	end
+
+	flareCurrent[unit] = key
+
+	if not attachment.Attached then
+		return changed or wasAttached
+	end
+
+	-- The container follows the portrait's anchors, but icon sizes were fixed when it was built.
+	ResizeIcons(attachment.Container, portrait:GetWidth(), portrait:GetHeight(), mask and 0 or display.PortraitInset)
+
+	if wasAttached then
+		return changed
+	end
+
+	-- A kick that landed while the icons were off was skipped, so draw it now.
+	if unit == "target" or unit == "focus" then
+		display:UpdateKickIcon(unit, attachment.Container)
+	end
+
+	return true
+end
+
+---@param unit string
+---@param portrait table?
+---@param mask table?
+local function OnFlarePortrait(unit, portrait, mask)
+	if not flareRegistered or not FLARE_UNIT_SET[unit] then
+		return
+	end
+
+	flarePortraits[unit] = portrait
+	flareMasks[unit] = mask
+	if SyncFlareUnit(unit) then
+		RefreshDisplay()
+	end
+end
+
+---@return boolean registered false when the provider is missing or predates the callback.
+local function RegisterFlareCallback()
+	if flareRegistered then
+		return true
+	end
+
+	local api = GetFlareUIAPI()
+	if not api or not api.RegisterCallback then
+		return false
+	end
+
+	-- The first callback waits for a layout, so start from what shows now.
+	for _, unit in ipairs(FLARE_UNITS) do
+		local _, portrait, mask = GetFlareUIFrame(unit)
+		flarePortraits[unit] = portrait
+		flareMasks[unit] = mask
+	end
+
+	flareRegistered = true
+	api:RegisterCallback(FLARE_CALLBACK_OWNER, OnFlarePortrait)
+	return true
+end
+
+local function UnregisterFlareCallback()
+	if not flareRegistered then
+		return
+	end
+
+	flareRegistered = false
+	GetFlareUIAPI():UnregisterCallback(FLARE_CALLBACK_OWNER)
 end
 
 function M:AttachBlizzardFrames()
@@ -721,6 +912,12 @@ function M:AttachThirdPartyFrames()
 			end
 		end
 	end
+
+	if RegisterFlareCallback() then
+		for _, unit in ipairs(FLARE_UNITS) do
+			SyncFlareUnit(unit)
+		end
+	end
 end
 
 ---Takes every attachment of one unit back off, putting each host frame as it was found.
@@ -732,6 +929,8 @@ function M:DetachUnit(unit)
 end
 
 function M:DetachAll()
+	UnregisterFlareCallback()
+
 	for unit in pairs(attachments) do
 		M:DetachUnit(unit)
 	end

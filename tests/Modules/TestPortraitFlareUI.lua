@@ -1,4 +1,4 @@
--- FlareUI portraits, found through its versioned API.
+-- FlareUI portraits through the attach-once path, taken by versions without the portrait callback.
 
 local fw = require("Framework")
 local acm = require("AuraContainerMock")
