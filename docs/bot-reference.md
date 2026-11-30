@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.46.0. Supported interface versions: 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.46.1. Supported interface versions: 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -1059,6 +1059,9 @@ exception and stays list-driven.
 Supported portrait providers: Blizzard frames, ElvUI, TPerl, UUF (Unhalted Unit Frames),
 MSUF, Ellesmere UI Unit Frames, EnhancedQoL, Shadowed Unit Frames, FlareUI. Every provider covers the
 pet portrait except ElvUI, TPerl, and FlareUI, which cover player, target, and focus only.
+Since 5.46.1 the FlareUI icons follow its portrait as it shows, hides, resizes, or changes
+between ring and square, on FlareUI versions that offer the portrait callback. Older versions
+attach once, when the unit first shows.
 
 Since 5.39.1 the icons and their cooldown swipes are cut with whatever mask the frame already
 clips its portrait with, rather than a round one, which is what a detached Ellesmere UI portrait
