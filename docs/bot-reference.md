@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.46.1. Supported interface versions: 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.46.2. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -728,7 +728,8 @@ No "Enable in" row: these stand in for frames the game draws everywhere, so they
 everywhere. Four sub-tabs. The first three each carry their own switch, and **all three ship switched off**; Spells is the buff whitelist the Buffs tab filters against.
 
 A fourth part, the target and focus rows, is built but held back and has no sub-tab: it needs the
-icon cap to sit on the aura container rather than on each group inside it, which arrives in 12.1.5.
+icon cap to sit on the aura container rather than on each group inside it. The game does not offer
+that yet (still missing in 12.1.7), and Blizzard has given no date for it.
 
 **Buffs sub-tab.** Replaces the buff row on the party and raid frames, shipping in the bottom right
 corner growing left and wrapping upward. The Anchor, Grow, and Offset X/Y controls move it

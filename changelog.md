@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.46.2
+
+Updated for patch 12.1.7.
+
 ## 5.46.1
 
 - FlareUI portrait icons now follow the portrait when it is shown, hidden, resized, or switched between ring and square, without a reload. Needs the next FlareUI release.
