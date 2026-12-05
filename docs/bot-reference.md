@@ -110,16 +110,14 @@ Dungeons, Raid**. Which one applies:
 
 Player housing is the exception to all of it: a module carrying an "Enable in" row is off inside a
 house, plot or neighbourhood whatever the checkboxes say (housing counted as a dungeon before
-5.10.3). Test mode still previews there. Frame Auras has no such row and keeps drawing there. Its
-missing buff mark reads a house as the open world, so the mark's "Instances only" switch holds it
-back.
+5.10.3). Test mode still previews there. Frame Auras is off there too.
 
 A module that "does not work" somewhere is usually just switched off for that content type.
 Exceptions: Portraits and Party Trinkets have a single **Enabled** switch; Enemy Kicks is
 enabled by role (see its section); Personal Auras has no module switch at all (each group has its
-own Enabled toggle); Frame Auras has no content-type row either, and each of its parts carries its
-own switch. Since 5.19.2 a module switched off is never set up at all, so it registers
-no events and costs nothing, and switching it back on takes effect without a reload.
+own Enabled toggle); Frame Auras has the row, and each of its parts also carries its own switch.
+Since 5.19.2 a module switched off is never set up at all, so it registers no events and costs
+nothing, and switching it back on takes effect without a reload.
 
 ### Two setting groups per module
 
@@ -724,8 +722,12 @@ of the ones the game puts there. Separate from Important Auras, which adds a row
 defensive icons on top of whatever else is on a frame; this one **replaces** what Blizzard draws.
 Pet frames are skipped entirely and get no frame auras of either kind (since 5.43.4).
 
-No "Enable in" row: these stand in for frames the game draws everywhere, so they are on or off
-everywhere. Four sub-tabs. The first three each carry their own switch, and **all three ship switched off**; Spells is the buff whitelist the Buffs tab filters against.
+Enable in (defaults): all five on (World, Arena, Battlegrounds, Dungeons, Raid). The row sits above
+the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Frame Auras off in
+groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
+they had, and a row the player had off is never turned on.
+
+Four sub-tabs. The first three each carry their own switch, and **all three ship switched off**; Spells is the buff whitelist the Buffs tab filters against.
 
 A fourth part, the target and focus rows, is built but held back and has no sub-tab: it needs the
 icon cap to sit on the aura container rather than on each group inside it. The game does not offer
@@ -757,7 +759,7 @@ end, because flipping it makes the client rebuild the raid frames.
 - **Centre stacks** (off) - draws the stack count in the middle of the icon at countdown size,
   which takes the countdown's place whatever **Show numbers** is set to.
 - **Reverse swipe** (on) - reverses the direction of the cooldown swipe animation.
-- **Pandemic glow** (on) plus a **Glow colour** (green, 0.1/0.9/0.3) - lights a heal-over-time up as
+- **Pandemic glow** (on, in the same row of switches) plus a **Glow colour** (green, 0.1/0.9/0.3) - lights a heal-over-time up as
   its refresh window opens. Which spells carry it is fixed (Lifebloom), not a per-spell setting: the
   reveal is registered on a button when the engine builds it.
 
@@ -814,7 +816,7 @@ frames, since it adds a mark rather than replacing anything. A class that brings
 sees a line saying so and nothing to configure.
 
 - **Instances only** (on) - only marks a frame inside an instance, where a missing group buff costs
-  something. A house counts as the open world.
+  something.
 - Icon size 15-50 (percent of the frame's height, default 35), plus the same Anchor and Offset X/Y
   controls the two rows carry. No Grow: one mark per frame has nothing to run in.
 
@@ -1559,14 +1561,15 @@ is the one part that also reaches the standard party frames.
 the matching cvar (`raidFramesDisplayBuffs`, `raidFramesDisplayDebuffs`) to 0, and switching it off
 puts back the value it found. The write waits for combat to end, because flipping it makes the
 client rebuild the raid frames, so a switch thrown mid-fight lands when the fight does. A player who
-had already turned Blizzard's row off themselves never gets it handed back.
+had already turned Blizzard's row off themselves never gets it handed back. With Raid or
+Battlegrounds unticked on the Enable in row, Blizzard's rows also return in those groups by design.
 
 **"The frame aura buff row is empty."** Both **Filtered** and **Mine** ship on, so the row starts as
 your own tracked heal-over-times and shields. Turn Filtered off for every buff the other switches
 allow, and add the spell in Frame Auras > Spells > Custom to keep the whitelist.
 
 **"The missing buff mark never shows."** **Instances only** ships on, so the mark waits for an
-instance and treats a house as the open world. A class that brings no group buff (anything but
+instance. A class that brings no group buff (anything but
 druid, evoker, mage, priest, shaman, and warrior) has nothing to mark, and its Missing Buff tab
 says so. Mage and warrior were missing from that list before 5.25.0, and the mark did not show
 inside an arena at all.

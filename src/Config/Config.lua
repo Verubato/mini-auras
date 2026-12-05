@@ -112,7 +112,7 @@ function M:EnsureWindow()
 	end
 
 	local windowWidth = 1000
-	local windowHeight = 690
+	local windowHeight = 730
 
 	local window = mini:CreateStandaloneWindow({
 		Name = addonName .. "ConfigFrame",

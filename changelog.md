@@ -5,6 +5,8 @@
 - Added Faerie Swarm to the enemy debuff announcements.
 - Added Hide swipe and Desaturate on cooldown options to trinkets.
 - Added an anchor side option to trinkets, so the icon can sit on the left or right of the frame.
+- Added an Enable in row to frame auras, so they can be switched off in raids, battlegrounds, or anywhere else.
+- Frame auras no longer turn Blizzard's own party and raid frame auras back on if you had them off before.
 
 ## 5.46.2
 

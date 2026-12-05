@@ -30,7 +30,7 @@ local SLIDER_ROW_GAP = verticalSpacing * 3
 -- How tall every tab's page is. The window measures its scroll range from the tab container once,
 -- when the page is first shown, so a container that grew on a later tab change could never be
 -- scrolled to. Sized inside the window's own viewport, so only the spell list needs a scrollbar.
-local TAB_HEIGHT = 506
+local TAB_HEIGHT = 490
 local SIDEBAR_WIDTH = 120
 local SIDEBAR_ROW_HEIGHT = 24
 local SIDEBAR_ROW_GAP = 25
@@ -259,6 +259,7 @@ end
 ---@param specs { Key: string, Label: string, Tooltip: string, Excludes: string? }[]
 ---@param anchor table? Frame the row hangs below; nil pins it to the page's top left.
 ---@return table first The leftmost switch, which is what the section below anchors to.
+---@return table<string, table> byKey Every switch of the row by its key.
 local function CheckboxRow(parent, options, specs, anchor)
 	local width = switchColumnWidth or mini:ColumnWidth(SWITCH_COLUMNS, 0, 0)
 	local first
@@ -302,7 +303,7 @@ local function CheckboxRow(parent, options, specs, anchor)
 		end
 	end
 
-	return bottomLeft
+	return bottomLeft, byKey
 end
 
 ---@param spellId number
@@ -585,7 +586,7 @@ local function BuildBuffs(content, options)
 	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
 	-- The filter switches combine, so an icon has to get past all of them to reach the row.
-	local top = CheckboxRow(content, options, {
+	local top, switches = CheckboxRow(content, options, {
 		{
 			Key = "Enabled",
 			Label = L["Enable"],
@@ -631,6 +632,11 @@ local function BuildBuffs(content, options)
 			Label = L["Reverse swipe"],
 			Tooltip = L["Reverses the direction of the cooldown swipe animation."],
 		},
+		{
+			Key = "PandemicGlow",
+			Label = L["Pandemic glow"],
+			Tooltip = L["Lights a heal-over-time up as its refresh window opens, so a refresh lands on time rather than early."],
+		},
 	}, blurb)
 
 	local layout = Divider(content, L["Layout"], top)
@@ -657,17 +663,13 @@ local function BuildBuffs(content, options)
 		L["Scales this row's countdown and stack count text."], tripleControlWidth)
 	fontScale.Slider:SetPoint("TOPLEFT", perRow.Slider, "TOPLEFT", tripleColumnWidth * 2, 0)
 
-	local placement = PlacementRow(content, options, perRow.Slider, true)
+	PlacementRow(content, options, perRow.Slider, true)
 
-	local glow = Divider(content, L["Refresh window"], placement)
-
-	local pandemic = Checkbox(content, options, "PandemicGlow", L["Pandemic glow"],
-		L["Lights a heal-over-time up as its refresh window opens, so a refresh lands on time rather than early."])
-	pandemic:SetPoint("TOPLEFT", glow, "BOTTOMLEFT", 0, -verticalSpacing)
+	local pandemic = switches.PandemicGlow
 
 	local swatch = mini:ColorSwatch({
 		Parent = content,
-		LabelText = L["Glow colour"],
+		LabelText = L["Pandemic colour"],
 		Tooltip = L["The colour a heal-over-time lights up in as its refresh window opens."],
 		HasOpacity = false,
 		GetValue = function()
@@ -940,20 +942,19 @@ function M:Build(panel)
 	local db = mini:GetSavedVars()
 	local options = db.Modules.FrameAuras
 
-	local lines = mini:TextBlock({
+	local enabledDivider = mini:Divider({
 		Parent = panel,
-		Lines = {
-			targetAuras.Available
-				and L["Replaces Blizzard's own buffs and debuffs on the party, raid, target, and focus frames."]
-				or L["Replaces Blizzard's own buffs and debuffs on the party and raid frames."],
-		},
+		Text = L["Enable in"],
 	})
+	enabledDivider:SetPoint("LEFT", panel, "LEFT")
+	enabledDivider:SetPoint("RIGHT", panel, "RIGHT")
+	enabledDivider:SetPoint("TOP", panel, "TOP", 0, 0)
 
-	lines:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-	lines:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
+	local enabledEverywhere = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
+		moduleName.FrameAuras)
 
 	local tabContainer = CreateFrame("Frame", nil, panel)
-	tabContainer:SetPoint("TOPLEFT", lines, "BOTTOMLEFT", 0, -verticalSpacing)
+	tabContainer:SetPoint("TOPLEFT", enabledEverywhere, "BOTTOMLEFT", 0, -verticalSpacing)
 	tabContainer:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
 	tabContainer:SetHeight(TAB_HEIGHT + 34)
 

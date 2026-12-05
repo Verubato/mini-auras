@@ -329,6 +329,106 @@ fw.describe("Frame Auras page - the buff row's switches", function()
 	end)
 end)
 
+fw.describe("Frame Auras page - the Enable in row", function()
+	fw.it("writes the module-wide table and applies the module", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local switch = SwitchFor(addon, addon.L["Raid"])
+
+		fw.not_nil(switch, "the page offers a Raid switch")
+
+		local enabled = addon.Framework:GetSavedVars().Modules.FrameAuras.Enabled
+		local applied = {}
+		local realApply = addon.Config.Apply
+
+		addon.Config.Apply = function(self, key)
+			applied[#applied + 1] = key
+		end
+
+		assert(enabled.Raid == true, "it ships on")
+
+		switch:GetScript("OnClick")(switch)
+
+		addon.Config.Apply = realApply
+
+		assert(enabled.Raid == false, "and the switch turns it off")
+		fw.eq(applied[#applied], addon.Utils.ModuleName.FrameAuras, "scoped to the one module")
+	end)
+
+	fw.it("offers four switches without arena, five with it", function()
+		local addon = Load()
+
+		_G.WOW_PROJECT_ID = _G.WOW_PROJECT_CAMELOT
+
+		addon.Config:EnsureWindow()
+
+		local without = SwitchFor(addon, addon.L["Arena"])
+		local forever = SwitchFor(addon, addon.L["Raid"])
+
+		_G.WOW_PROJECT_ID = _G.WOW_PROJECT_MAINLINE
+
+		local retail = Load()
+
+		retail.Config:EnsureWindow()
+
+		fw.eq(without, nil, "Forever has no arena to switch")
+		fw.not_nil(forever, "but it keeps the rest")
+		fw.not_nil(SwitchFor(retail, retail.L["Arena"]), "retail has the arena switch")
+	end)
+end)
+
+fw.describe("Frame Auras page - the pandemic glow", function()
+	fw.it("sits in the buff switch row and writes the setting it names", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local pandemic = SwitchFor(addon, addon.L["Pandemic glow"])
+		local reverse = SwitchFor(addon, addon.L["Reverse swipe"])
+
+		fw.not_nil(pandemic, "the switch is on the page")
+		fw.not_nil(reverse, "next to the reverse swipe")
+		fw.eq(pandemic:GetParent(), reverse:GetParent(), "on the buff tab")
+		fw.eq(select(2, pandemic:GetPoint(1)), select(2, reverse:GetPoint(1)),
+			"hung off the same first switch as the rest of the row")
+
+		local options = addon.Framework:GetSavedVars().Modules.FrameAuras.Buffs
+
+		assert(options.PandemicGlow == true, "it ships on")
+
+		pandemic:GetScript("OnClick")(pandemic)
+
+		assert(options.PandemicGlow == false, "and the switch turns it off")
+	end)
+
+	fw.it("carries the pandemic colour one switch column to its right", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local pandemic = SwitchFor(addon, addon.L["Pandemic glow"])
+		local page = addon.Config.TabController:GetContent("FrameAuras")
+		local swatch
+
+		for _, frame in ipairs(WowMock.Frames) do
+			if frame.MiniRefresh and frame.Label and frame.Label.GetText
+				and frame.Label:GetText() == addon.L["Pandemic colour"] and Inside(frame, page)
+			then
+				swatch = frame
+			end
+		end
+
+		fw.not_nil(swatch, "the colour swatch is on the page")
+
+		local _, relative, _, x = swatch:GetPoint(1)
+
+		fw.eq(relative, pandemic, "anchored to the switch")
+		fw.eq(x, addon.Framework:ColumnWidth(4, 0, 0), "one switch column across")
+	end)
+end)
+
 fw.describe("Frame Auras page - the spell list's rows", function()
 	fw.it("puts each spell's id in brackets behind its name", function()
 		local addon = Load()

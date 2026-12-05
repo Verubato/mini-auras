@@ -36,6 +36,7 @@ M.migrator = {
 	"src/Config/Migrations/V85.lua",
 	"src/Config/Migrations/V86.lua",
 	"src/Config/Migrations/V87.lua",
+	"src/Config/Migrations/V88.lua",
 }
 
 function M.load(files, addon)

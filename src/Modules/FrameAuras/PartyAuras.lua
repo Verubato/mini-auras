@@ -2,6 +2,7 @@
 local _, addon = ...
 local mini = addon.Framework
 local moduleUtil = addon.Utils.ModuleUtil
+local moduleName = addon.Utils.ModuleName
 local wowEx = addon.Utils.WoWEx
 local units = addon.Utils.UnitUtil
 local frames = addon.Core.Frames
@@ -129,8 +130,6 @@ local MASQUE_GROUP = "Frame Auras"
 -- Blizzard's own party and raid frame auras, switched off while this draws its own in their place.
 local CVARS = { Buffs = "raidFramesDisplayBuffs", Debuffs = "raidFramesDisplayDebuffs" }
 local CVAR_HIDDEN = "0"
--- What a side hands back, whatever the player had before.
-local CVAR_SHOWN = "1"
 -- One dedupe key per side, so a toggle flipped twice in a fight only applies once.
 local CVAR_WORK_KEY = "MiniAuras_FrameAurasCVar_"
 
@@ -155,9 +154,8 @@ addon.Modules.FrameAuras.PartyAuras = M
 -- Whether each side is drawing right now.
 local active = { Buffs = false, Debuffs = false }
 local testModeActive = false
--- What each side last told the client about Blizzard's own row, so the cvar is only ever written
--- on the edge. Nil until the first refresh settles it, which is what keeps a side that was already
--- off at login from handing Blizzard's row back to a player who turned it off themselves.
+-- Whether each side was last wanted in a place the module may run, so the cvar is only ever acted
+-- on at an edge.
 local cvarState = { Buffs = nil, Debuffs = nil }
 -- Bumped on every refresh. An entry stamped with the current one is already drawn to the current
 -- settings, so a re-point can skip the geometry and only tell its displays who they are now.
@@ -1747,56 +1745,72 @@ local function AnySideActive()
 	return active.Buffs or active.Debuffs
 end
 
----Tells the client whether to draw its own row for one side, but only where the answer moved.
----
----Deferred past combat, because flipping either cvar makes the client rebuild the raid frames,
----which it refuses to do mid-fight.
----@param side "Buffs"|"Debuffs"
----@param enabled boolean
-local function ApplyCVar(side, enabled)
-	if cvarState[side] == enabled then
-		return
-	end
-
-	local wasSettled = cvarState[side] ~= nil
-
-	cvarState[side] = enabled
-
+---The record of which rows this has hidden, read when a job runs rather than when it is queued.
+---@return table<string, string|false>
+local function HeldRows()
 	local db = mini:GetSavedVars()
 
 	db.FrameAuraCVars = db.FrameAuraCVars or {}
 
-	local taken = db.FrameAuraCVars
+	return db.FrameAuraCVars
+end
 
-	-- The player may have turned Blizzard's own row off themselves, and this has never touched it.
-	-- A flag surviving from the last session is a hand-back a reload cut short, and that one still
-	-- goes out.
-	if not enabled and not wasSettled and not taken[side] then
+---Hides Blizzard's own row for one side, but only if it was showing.
+---@param side "Buffs"|"Debuffs"
+local function TakeRow(side)
+	local held = HeldRows()
+	local name = CVARS[side]
+	local current = GetCVar(name)
+
+	-- A row the player hid themselves is not ours to record or to give back.
+	if current == nil or current == CVAR_HIDDEN then
+		return
+	end
+
+	-- Kept in the saved variables because the row is handed back on a switch the player may not flip
+	-- for weeks, long past the reload that would forget this ever took it.
+	held[side] = current
+	SetCVar(name, CVAR_HIDDEN)
+end
+
+---Gives Blizzard's own row back the value it had, but only if this hid it and it is still hidden.
+---@param side "Buffs"|"Debuffs"
+local function ReleaseRow(side)
+	local held = HeldRows()
+	local recorded = held[side]
+
+	if not recorded then
 		return
 	end
 
 	local name = CVARS[side]
-	local value
 
-	if enabled then
-		-- Kept in the saved variables because the row is handed back on a switch the player may
-		-- not flip for weeks, long past the reload that would forget this ever took it.
-		taken[side] = true
-		value = CVAR_HIDDEN
-	else
-		-- Straight back on. A switch off is a player asking to see Blizzard's row.
-		value = CVAR_SHOWN
+	if GetCVar(name) == CVAR_HIDDEN then
+		SetCVar(name, recorded)
 	end
 
-	-- Writing the value the client already holds still makes it rebuild the raid frames. At login
-	-- the last session's write is still in place, so there is nothing to say.
-	mini:RunWhenCombatEnds(function()
-		if GetCVar(name) ~= value then
-			SetCVar(name, value)
-		end
+	held[side] = false
+end
 
-		if not enabled then
-			taken[side] = false
+---Tells the client whether to draw its own row for one side, but only where the answer moved.
+---
+---Deferred past combat, because flipping either cvar makes the client rebuild the raid frames,
+---which it refuses to do mid-fight. Both decisions are made when the job runs, so a take and a
+---release queued in one fight collapse to whichever came last.
+---@param side "Buffs"|"Debuffs"
+---@param live boolean
+local function ApplyCVar(side, live)
+	if cvarState[side] == live then
+		return
+	end
+
+	cvarState[side] = live
+
+	mini:RunWhenCombatEnds(function()
+		if live then
+			TakeRow(side)
+		else
+			ReleaseRow(side)
 		end
 	end, CVAR_WORK_KEY .. side)
 end
@@ -1896,11 +1910,14 @@ function M:Refresh()
 
 	generation = generation + 1
 
+	local allowed = moduleUtil:IsModuleEnabled(moduleName.FrameAuras)
+
 	for _, side in ipairs(SIDES) do
 		local enabled = options[side] ~= nil and options[side].Enabled == true
 
-		active[side] = enabled
-		ApplyCVar(side, enabled)
+		active[side] = enabled and (allowed or testModeActive)
+		-- A preview in a place the module is off must not touch Blizzard's rows.
+		ApplyCVar(side, enabled and allowed)
 	end
 
 	-- Dropped rather than rebuilt, since the walk below asks for them and a refresh that changes

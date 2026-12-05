@@ -2,6 +2,7 @@
 local _, addon = ...
 local mini = addon.Framework
 local moduleUtil = addon.Utils.ModuleUtil
+local moduleName = addon.Utils.ModuleName
 local eventGate = addon.Core.EventGate
 local auraContainerDisplay = addon.Core.AuraContainerDisplay
 local auraFilters = addon.Core.AuraFilters
@@ -738,7 +739,9 @@ function M:Refresh()
 		return
 	end
 
-	active = M.Available and options.Enabled == true
+	local allowed = moduleUtil:IsModuleEnabled(moduleName.FrameAuras)
+
+	active = M.Available and options.Enabled == true and (testModeActive or allowed)
 
 	DiscoverHosts()
 

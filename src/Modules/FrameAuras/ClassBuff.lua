@@ -9,6 +9,7 @@ local classBuffs = addon.Core.ClassBuffs
 local readableAuraIds = addon.Core.ReadableAuraIds
 local spellRanks = addon.Core.SpellRanks
 local moduleUtil = addon.Utils.ModuleUtil
+local moduleName = addon.Utils.ModuleName
 
 -- Marks a party or raid frame whose member is missing the group buff the player's class brings.
 -- The mark is the buff's own icon drained of colour, so it reads as absent.
@@ -437,7 +438,8 @@ function M:Refresh()
 
 	-- A player opening the preview in the open world asked to see the mark, so where they are
 	-- standing is not the question.
-	local wanted = options.Enabled == true and (testModeActive or InWantedPlace(options))
+	local allowed = moduleUtil:IsModuleEnabled(moduleName.FrameAuras)
+	local wanted = options.Enabled == true and (testModeActive or (allowed and InWantedPlace(options)))
 
 	if wanted then
 		playerBuff = PlayerBuff()

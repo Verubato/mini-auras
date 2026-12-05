@@ -2811,3 +2811,75 @@ fw.describe("Migrator - the v87 kick border switch", function()
 			"the login path has to reach step 87")
 	end)
 end)
+
+fw.describe("Migrator - the v88 Frame Auras Enable in table", function()
+	fw.it("adds the table to a snapshot that lacks it and leaves an existing one alone", function()
+		local vars = {
+			Version = 87,
+			Modules = {},
+			Profiles = {
+				Old = { Modules = { FrameAuras = { Buffs = { Enabled = true } } } },
+				New = { Modules = { FrameAuras = { Enabled = { Raid = false } } } },
+			},
+		}
+
+		assert(migrator:UpgradeToVersion88(vars) == true)
+
+		local added = vars.Profiles.Old.Modules.FrameAuras.Enabled
+
+		assert(type(added) == "table", "the old snapshot gets a table")
+
+		for _, key in ipairs({ "World", "Arena", "BattleGrounds", "Dungeons", "Raid" }) do
+			assert(added[key] == true, key .. " starts on")
+		end
+
+		assert(vars.Profiles.New.Modules.FrameAuras.Enabled.Raid == false, "a stored table is untouched")
+		assert(vars.Version == 88)
+	end)
+
+	fw.it("turns a legacy true cvar record into the value the old hand-back wrote", function()
+		local vars = {
+			Version = 87,
+			Modules = {},
+			FrameAuraCVars = { Buffs = true, Debuffs = false },
+		}
+
+		assert(migrator:UpgradeToVersion88(vars) == true)
+		assert(vars.FrameAuraCVars.Buffs == "1", "a held row is owed the value one")
+		assert(vars.FrameAuraCVars.Debuffs == false, "a side holding nothing is left alone")
+	end)
+
+	fw.it("refuses to run against the wrong source version", function()
+		local vars = { Version = 86, Modules = {}, FrameAuraCVars = { Buffs = true } }
+
+		assert(migrator:UpgradeToVersion88(vars) == false, "wrong version must be rejected")
+		assert(vars.FrameAuraCVars.Buffs == true, "and must convert nothing")
+		assert(vars.Version == 86)
+	end)
+
+	fw.it("reaches a db logging in at the version before it", function()
+		_G.MiniAurasDB = {
+			Version = 87,
+			Modules = {},
+			FrameAuraCVars = { Buffs = true },
+			Profiles = { Other = { Modules = { FrameAuras = { Buffs = { Enabled = true } } } } },
+		}
+
+		local db = migrator:GetAndUpgradeDb()
+
+		assert(LATEST_VERSION >= 88, "the shipped version has to be past this step")
+		assert(db.Profiles.Other.Modules.FrameAuras.Enabled ~= nil, "the login path has to reach step 88")
+	end)
+end)
+
+fw.describe("Migrator - the v88 step on an imported payload", function()
+	fw.it("adds the Enable in table to a payload carrying Modules at the top level", function()
+		local payload = { Modules = { FrameAuras = { Buffs = { Enabled = true } } } }
+
+		local applied = migrator:MigrateProfilePayload(payload, 87)
+
+		assert(applied == true, "the payload migrates")
+		assert(type(payload.Modules.FrameAuras.Enabled) == "table", "and gains the table")
+		assert(payload.Modules.FrameAuras.Enabled.Raid == true, "all on")
+	end)
+end)

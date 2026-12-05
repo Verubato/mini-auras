@@ -3,7 +3,7 @@ local _, addon = ...
 
 ---@class Db
 local dbDefaults = {
-	Version = 87,
+	Version = 88,
 	Profiles = {},
 	ActiveProfile = "Default",
 	AutoSwitch = {},
@@ -42,8 +42,8 @@ local dbDefaults = {
 	-- the group the profile is for.
 	DebugMode = true,
 	-- Which of Blizzard's own party and raid frame aura rows Frame Auras has switched off, so a
-	-- reload between the switch and the write still hands the row back. False until a side is
-	-- switched on, and false again once it has been handed back. Written by the module.
+	-- reload between the switch and the write still hands the row back. Each side holds false, or
+	-- the value Blizzard's row had when it was hidden. Written by the module.
 	--
 	-- Not a profile payload key. A cvar belongs to the client, so a profile that never enabled a
 	-- side must not be able to answer for what the client had.
@@ -669,11 +669,20 @@ local dbDefaults = {
 		-- its own switch, since replacing the raid frame buffs rarely means wanting the target
 		-- frame taken over too.
 		--
-		-- Every switch here is off to start with, because the module takes frames the game already
-		-- draws on.
+		-- Every part switch here is off to start with, because the module takes frames the game
+		-- already draws on.
 		---@class FrameAurasModuleOptions
 		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean> } Opaque to CleanTable, which would otherwise strip every entry against the empty template. See Config/Migrator.
 		FrameAuras = {
+			-- Where any part of the module may run.
+			Enabled = {
+				World = true,
+				Arena = true,
+				BattleGrounds = true,
+				Dungeons = true,
+				Raid = true,
+			},
+
 			-- Deltas against the curated buff list rather than a copy of it, so the saved variables
 			-- stay small and a later version's curated spells still reach an existing profile.
 			Spells = {
