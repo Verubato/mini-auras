@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added Faerie Swarm to the enemy debuff announcements.
+- Added Hide swipe and Desaturate on cooldown options to trinkets.
 
 ## 5.46.2
 

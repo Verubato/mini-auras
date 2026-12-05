@@ -570,6 +570,8 @@ local dbDefaults = {
 				-- Off by default because the icons read fine bare.
 				Border = false,
 				ReverseCooldown = false,
+				HideSwipe = false,
+				Desaturate = false,
 				ShowText = true,
 				-- Glow/border tint. These icons carry no dispel or category colouring to derive
 				-- one from, so the colour is the user's choice.

@@ -95,6 +95,37 @@ function M:Build(panel)
 	colorSwatch:SetPoint("TOP", borderChk, "TOP", 0,
 		-math.floor((borderChk:GetHeight() - colorSwatch:GetHeight()) / 2))
 
+	local hideSwipeChk = mini:Checkbox({
+		Parent = panel,
+		LabelText = L["Hide swipe"],
+		Tooltip = L["Hide the cooldown swipe on the trinket icon. The countdown text stays."],
+		GetValue = function()
+			return db.Modules.Trinkets.Icons.HideSwipe
+		end,
+		SetValue = function(value)
+			db.Modules.Trinkets.Icons.HideSwipe = value
+			config:Apply(moduleName.Trinkets)
+		end,
+	})
+
+	hideSwipeChk:SetPoint("TOPLEFT", borderChk, "BOTTOMLEFT", 0, -verticalSpacing)
+
+	local desaturateChk = mini:Checkbox({
+		Parent = panel,
+		LabelText = L["Desaturate on cooldown"],
+		Tooltip = L["Draw the trinket icon in grey while it is on cooldown."],
+		GetValue = function()
+			return db.Modules.Trinkets.Icons.Desaturate
+		end,
+		SetValue = function(value)
+			db.Modules.Trinkets.Icons.Desaturate = value
+			config:Apply(moduleName.Trinkets)
+		end,
+	})
+
+	desaturateChk:SetPoint("TOP", hideSwipeChk, "TOP", 0, 0)
+	desaturateChk:SetPoint("LEFT", panel, "LEFT", columnWidth, 0)
+
 	local iconSizeSlider = helpers:BuildClampedSlider({
 		Parent = panel,
 		LabelText = L["Icon Size"],
@@ -108,7 +139,7 @@ function M:Build(panel)
 		SettingsKey = moduleName.Trinkets,
 	})
 
-	iconSizeSlider.Slider:SetPoint("TOPLEFT", borderChk, "BOTTOMLEFT", 4, -verticalSpacing * 2)
+	iconSizeSlider.Slider:SetPoint("TOPLEFT", hideSwipeChk, "BOTTOMLEFT", 4, -verticalSpacing * 2)
 
 	local fontScaleSlider = helpers:BuildClampedSlider({
 		Parent = panel,

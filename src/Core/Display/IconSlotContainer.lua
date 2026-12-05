@@ -493,6 +493,7 @@ local function ClearLayerData(layer, glowFrame)
 		return
 	end
 	layer.Icon:SetTexture(nil)
+	layer.Icon:SetDesaturated(false)
 	if layer.AtlasIcon then
 		layer.AtlasIcon:Hide()
 	end
@@ -1145,6 +1146,7 @@ end
 ---@field ReverseCooldown boolean? Whether to reverse the cooldown animation
 ---@field HideIcon boolean? Drop the icon art, leaving the slot as its countdown alone
 ---@field HideSwipe boolean? Drop the cooldown swipe, whatever the global setting says
+---@field Desaturate boolean? Draw the icon in grey while the cooldown runs, colour again once it ends
 ---@field HideNumbers boolean? Drop the countdown text
 ---@field ShowNumbers boolean? Keep the countdown text, whatever the global setting says
 ---@field Color table? RGBA color table {r, g, b, a} for glow and border color

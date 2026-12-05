@@ -52,6 +52,7 @@ local testFiles = {
     "tests/Core/TestPositionEditor.lua",
     "tests/Core/TestPixels.lua",
     "tests/Core/TestIconSlotAlpha.lua",
+    "tests/Core/TestIconSlotDesaturate.lua",
 
     "tests/Utils/TestUtils.lua",
 

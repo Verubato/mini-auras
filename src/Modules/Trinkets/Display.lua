@@ -65,6 +65,8 @@ local function SetIconState(container, durationData)
 		DurationObject = durationData or wowEx:CreateDuration(0, 0),
 		Alpha = true,
 		ReverseCooldown = options.Icons.ReverseCooldown,
+		HideSwipe = options.Icons.HideSwipe,
+		Desaturate = options.Icons.Desaturate,
 		Glow = options.Icons.Glow,
 		Color = moduleUtil:GetIconColor(options.Icons),
 		FontScale = db.Modules.Trinkets.FontScale,
