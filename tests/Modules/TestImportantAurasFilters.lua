@@ -16,6 +16,7 @@ env.setModuleEnabled("ImportantAuras", true)
 
 env.addUnitFrame("party1", "CUF_Filters")
 
+env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Modules/ImportantAuras/Display.lua")
 env.loadModule("src/Modules/ImportantAuras/Module.lua")
 
@@ -189,6 +190,112 @@ fw.describe("ImportantAuras - the tracked spell ids", function()
 
 		assert(not ids[IMPORTANT], "a curated spell answers to its category, not to Custom")
 		assert(not spells.Custom[IMPORTANT], "and the duplicate is dropped from the user's list")
+	end)
+end)
+
+fw.describe("ImportantAuras - all ranks", function()
+	-- The curated lists name one rank of each spell, so on the 1.x client another rank's cast would never match.
+	local TRANQUILITY = { 740, 8918, 9862, 9863 }
+
+	fw.before_each(function()
+		options.ShowCrowdControl = false
+		options.ShowKicks = false
+		options.ShowDefensives = true
+		options.ShowImportant = true
+		wipe(spells.Disabled)
+		wipe(spells.Custom)
+		wipe(spells.Enabled)
+	end)
+
+	---Runs the body as the 1.x client, then puts the project back.
+	---@param body function
+	local function OnClassic(body)
+		local mainline = _G.WOW_PROJECT_ID
+
+		_G.WOW_PROJECT_ID = _G.WOW_PROJECT_CAMELOT
+		local ok, err = pcall(body)
+
+		_G.WOW_PROJECT_ID = mainline
+		assert(ok, err)
+	end
+
+	fw.it("tracks every rank of a curated spell on the 1.x client", function()
+		OnClassic(function()
+			local ids = TrackedIds()
+
+			for _, rank in ipairs(TRANQUILITY) do
+				assert(ids[rank], "rank " .. rank .. " is tracked")
+			end
+		end)
+	end)
+
+	fw.it("keeps rank 1 only on retail", function()
+		local ids = TrackedIds()
+
+		assert(ids[740], "the curated id")
+		assert(not ids[9863], "no expansion off the 1.x client")
+	end)
+
+	fw.it("keeps the higher ranks of a switched-off spell out", function()
+		spells.Disabled[740] = true
+
+		OnClassic(function()
+			local ids = TrackedIds()
+
+			assert(not ids[740], "the base id")
+			assert(not ids[9863], "and its higher ranks")
+		end)
+	end)
+
+	---How many of the two helpful groups carry an id.
+	---@param spellId number
+	---@return number
+	local function GroupsHolding(spellId)
+		local count = 0
+
+		for _, groupKey in ipairs({ DEFENSIVE_GROUP_KEY, IMPORTANT_GROUP_KEY }) do
+			if GroupIds(groupKey)[spellId] then
+				count = count + 1
+			end
+		end
+
+		return count
+	end
+
+	fw.it("draws a hand-added higher rank of a curated spell once, and drops the copy", function()
+		spells.Custom[9863] = true
+
+		OnClassic(function()
+			assert(GroupsHolding(740) == 1, "Tranquility is in exactly one group")
+			assert(GroupsHolding(9863) == 1, "including the rank the user added")
+		end)
+
+		assert(not spells.Custom[9863], "the curated spell covers it, so the duplicate goes")
+	end)
+
+	fw.it("keeps every rank out when the curated rank is off and a higher one was added", function()
+		spells.Disabled[740] = true
+		spells.Custom[9863] = true
+
+		OnClassic(function()
+			for _, rank in ipairs(TRANQUILITY) do
+				assert(GroupsHolding(rank) == 0, "rank " .. rank .. " stays out")
+			end
+		end)
+	end)
+
+	fw.it("does not write the ranks back into the saved options", function()
+		-- Rank 2 of Frostbolt is a ranked spell that no curated list carries.
+		local custom = 205
+
+		spells.Custom[custom] = true
+
+		OnClassic(function()
+			assert(GroupsHolding(116) == 1, "fixture: the family expands")
+		end)
+
+		assert(next(spells.Custom) == custom and next(spells.Custom, custom) == nil, "Custom is as the user left it")
+		assert(next(spells.Disabled) == nil, "Disabled is untouched")
 	end)
 end)
 

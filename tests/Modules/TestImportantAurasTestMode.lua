@@ -13,6 +13,7 @@ env.setModuleEnabled("ImportantAuras", true)
 
 env.addUnitFrame("party1", "CUF_Test")
 
+env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Modules/ImportantAuras/Display.lua")
 env.loadModule("src/Modules/ImportantAuras/Module.lua")
 

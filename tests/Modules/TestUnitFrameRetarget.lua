@@ -24,6 +24,7 @@ env.loadModule("src/Modules/CrowdControl/Module.lua")
 local crowdControl = env.addon.Modules.CrowdControlModule
 crowdControl:Init()
 
+env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Modules/ImportantAuras/Display.lua")
 env.loadModule("src/Modules/ImportantAuras/Module.lua")
 local importantAurasModule = env.addon.Modules.ImportantAurasModule

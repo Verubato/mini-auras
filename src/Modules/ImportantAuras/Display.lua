@@ -13,6 +13,7 @@ local moduleUtil = addon.Utils.ModuleUtil
 local moduleName = addon.Utils.ModuleName
 local slotDistribution = addon.Utils.SlotDistribution
 local wowEx = addon.Utils.WoWEx
+local spellRanks = addon.Core.SpellRanks
 local kickTracker = addon.Core.KickTracker
 local anchoredIcons = addon.Core.AnchoredIcons
 local sweep = addon.Core.Sweep
@@ -127,7 +128,7 @@ local anchorScratch = {}
 
 ---The spell ids currently tracked, split by the group that draws them: the curated lists for the
 ---categories that are switched on, minus the spells the user switched off, plus anything they
----added by hand.
+---added by hand. On the 1.x client every id is then widened to all its ranks.
 ---
 ---The category toggles pick the lists rather than an icon budget each, because a curated id can
 ---belong to both categories: budgeting a group to zero would take those spells down with it.
@@ -140,12 +141,13 @@ local anchorScratch = {}
 local function GetHelpfulFilters(options)
 	local overrides = db.Modules.ImportantAuras.Spells
 
-	-- The inputs, not the output: the curated lists are static for the session, so the toggles
-	-- and the override sets are everything that can move the answer. A profile switch replaces
-	-- the tables wholesale and still compares by contents here.
+	-- The inputs, not the output: the curated lists are static for the session, so the toggles,
+	-- the flavour, and the override sets are everything that can move the answer. A profile switch
+	-- replaces the tables wholesale and still compares by contents here.
 	filterStamp:Begin(FILTER_STAMP_KEY)
 	filterStamp:Add(options.ShowDefensives == true)
 	filterStamp:Add(options.ShowImportant == true)
+	filterStamp:Add(wowEx:IsClassic())
 	filterStamp:AddSet(filterSetScratch, overrides and overrides.Disabled)
 	filterStamp:AddSet(filterSetScratch, overrides and overrides.Enabled)
 	filterStamp:AddSet(filterSetScratch, overrides and overrides.Custom)
@@ -169,6 +171,8 @@ local function GetHelpfulFilters(options)
 	local claimed = {}
 
 	local curated = {}
+	-- Rank families holding a curated id, so a hand-added higher rank counts as curated too.
+	local curatedFamilies = {}
 	local enabled = (overrides and overrides.Enabled) or EMPTY_TABLE
 
 	for _, source in ipairs(HELPFUL_SOURCES) do
@@ -178,6 +182,13 @@ local function GetHelpfulFilters(options)
 			-- Every curated id counts as curated whatever the toggles say: a hand-added copy of
 			-- one still has to be dropped below while its category is switched off.
 			curated[spellId] = true
+
+			local family = spellRanks:FamilyOf(spellId)
+
+			if family then
+				curatedFamilies[family] = true
+			end
+
 			-- Off-by-default spells need an explicit opt-in; the rest are on unless switched off.
 			local tracked = shown
 				and not claimed[spellId]
@@ -197,7 +208,9 @@ local function GetHelpfulFilters(options)
 		-- A spell the user added by hand can later ship in the curated lists. Drop their copy
 		-- when that happens, or the options list it twice, under its class and under Custom,
 		-- with two checkboxes driving the same tracked state.
-		if curated[spellId] then
+		local family = spellRanks:FamilyOf(spellId)
+
+		if curated[spellId] or (family and curatedFamilies[family]) then
 			custom[spellId] = nil
 		elseif not disabled[spellId] then
 			-- Hand-added spells belong to neither category, so they ride with the importants and
@@ -209,6 +222,9 @@ local function GetHelpfulFilters(options)
 	helpfulFilters = {}
 
 	for group, ids in pairs(idsByGroup) do
+		-- Ranks come after the disabled filter, so a disabled base id keeps its higher ranks out.
+		ids = spellRanks:ExpandSet(ids, {})
+
 		-- The category switched off, or every listed spell switched off one by one.
 		if next(ids) == nil then
 			ids[NEVER_MATCHED_SPELL_ID] = true

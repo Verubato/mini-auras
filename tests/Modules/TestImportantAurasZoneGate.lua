@@ -12,6 +12,7 @@ env.setModuleEnabled("ImportantAuras", true)
 
 local held = env.addUnitFrame("party1", "CUF_ZoneGate")
 
+env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Modules/ImportantAuras/Display.lua")
 env.loadModule("src/Modules/ImportantAuras/Module.lua")
 

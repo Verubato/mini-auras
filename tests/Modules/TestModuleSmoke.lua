@@ -50,6 +50,8 @@ local MODULES = {
 }
 
 local modules = {}
+env.loadModule("src/Core/Auras/SpellRanks.lua")
+
 for _, spec in ipairs(MODULES) do
 	env.setModuleEnabled(spec.Key, true)
 	for _, file in ipairs(spec.Files) do
