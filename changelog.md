@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added Faerie Swarm to the enemy debuff announcements.
+
 ## 5.46.2
 
 Updated for patch 12.1.7.

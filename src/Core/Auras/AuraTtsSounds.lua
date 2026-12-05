@@ -155,6 +155,7 @@ addon.Core.AuraTtsSounds = {
 		[77606] = "DarkSimulacrum.ogg", -- Dark Simulacrum
 		[360194] = "Deathmark.ogg", -- Deathmark
 		[236273] = "Duel.ogg", -- Duel
+		[209749] = "FaerieSwarm.ogg", -- Faerie Swarm
 		[274838] = "FeralFrenzy.ogg", -- Feral Frenzy
 		[1244079] = "FeralFrenzy.ogg", -- Feral Frenzy
 		[426593] = "GoremawsBite.ogg", -- Goremaw's Bite

@@ -909,11 +909,11 @@ Master).
 pack** dropdown, a **Channel** dropdown (Master/SFX/Music/Ambience/Dialog), and three
 per-category announce toggles, **Important**, **Defensive** and **Enemy Debuffs** (all off by
 default; Enemy Debuffs covers big enemy cooldowns that land on you or your party rather than
-on the caster). Eleven spells ship in that category: Deathmark, Kingsbane, Feral Frenzy
+on the caster). Twelve spells ship in that category: Deathmark, Kingsbane, Feral Frenzy
 (plus its Frantic Frenzy talent variant, which shares the same clip), Bloodshed, Dark
 Simulacrum, Duel, Sharpen Blade, Havoc, Colossus Smash since 5.18.0, Scorpid Venom, the
-first venom of the hunter's Chimaeral Sting, and Goremaw's Bite. The English packs shorten
-six of them, announcing Colossus Smash as just "Smash", Dark Simulacrum as just
+first venom of the hunter's Chimaeral Sting, Goremaw's Bite, and Faerie Swarm. The English
+packs shorten six of them, announcing Colossus Smash as just "Smash", Dark Simulacrum as just
 "Simulacrum", Sharpen Blade as just "Sharpen", Scorpid Venom as just "Sting", Goremaw's Bite
 as just "Goremaw", and Feral Frenzy as just "Frenzy". Duel is respelled "Dual", which changes
 only how the voices pronounce it. Five packs ship: David, Elise, Emma, Grampa Werthers, Theo Silk. Default pack: David.

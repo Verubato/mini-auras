@@ -1158,6 +1158,7 @@ addon.Core.AuraCategoryIds = {
 		[356723] = true, -- Scorpid Venom
 		[426593] = true, -- Goremaw's Bite
 		[1244079] = true, -- Feral Frenzy
+		[209749] = true, -- Faerie Swarm
 	},
 
 	-- Announced only when the player asks for them. These land often enough that a spoken name
