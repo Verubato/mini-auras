@@ -693,6 +693,8 @@ function M.build()
 	-- the border catalog at load.
 	loadFile("src/Core/Display/Media/BorderTextures.lua")
 	loadFile("src/Core/Display/Outline.lua")
+	-- Must precede AuraFilters: it widens its spell-ID maps to every rank at load.
+	loadFile("src/Core/Auras/SpellRanks.lua")
 	loadFile("src/Core/Auras/AuraFilters.lua")
 	loadFile("src/Core/Events/UnitStatePoller.lua")
 	loadFile("src/Core/Display/IconSlotContainer.lua")

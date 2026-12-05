@@ -1,6 +1,7 @@
 ---@type string, Addon
 local _, addon = ...
 local auraCategoryIds = addon.Core.AuraCategoryIds
+local spellRanks = addon.Core.SpellRanks
 
 -- 12.1 AuraContainer filter strings, spell-ID candidate filters, and group keys, in one place, so a
 -- token a live build turns out not to support is fixed once rather than in four modules.
@@ -37,11 +38,15 @@ local auraCategoryIds = addon.Core.AuraCategoryIds
 -- frames, the healer CC display and the alert sounds keep the maps wherever the gate allows them,
 -- since a group member or a BG healer is out of range constantly. Disarm keeps its map everywhere.
 -- See M.Filter.Disarm.
+--
+-- On the 1.x client each rank has its own id and the lists name one, so the maps widen to every
+-- rank.
+local defensiveIds = spellRanks:ExpandSet(auraCategoryIds.Defensive, {})
 local spellIds = {
-	CrowdControl = auraCategoryIds.CC,
-	BigDefensive = auraCategoryIds.Defensive,
-	ExternalDefensive = auraCategoryIds.Defensive,
-	Important = auraCategoryIds.Important,
+	CrowdControl = spellRanks:ExpandSet(auraCategoryIds.CC, {}),
+	BigDefensive = defensiveIds,
+	ExternalDefensive = defensiveIds,
+	Important = spellRanks:ExpandSet(auraCategoryIds.Important, {}),
 	-- Hand-curated, because the game flags disarms as nothing at all. No scan can find them and no
 	-- filter token can select them, so this map is the disarm group's only real filter.
 	-- That makes the category enemy-only. See M.Filter.Disarm.

@@ -126,7 +126,6 @@ targetFrame.spellbar:SetPoint(CASTBAR_HOME.Point, targetFrame, CASTBAR_HOME.Rela
 _G.TargetFrame = targetFrame
 
 env.loadModule("src/Core/Display/Pixels.lua")
-env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Core/Auras/TrackedBuffs.lua")
 env.loadModule("src/Core/Auras/ClassBuffs.lua")
 env.loadModule("src/Modules/FrameAuras/Spells.lua")

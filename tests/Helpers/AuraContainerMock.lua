@@ -978,6 +978,8 @@ function M.loadDisplay()
 		"src/Core/Display/Outline.lua",
 		-- Must precede AuraFilters: its spell-ID maps are built from these lists at load.
 		"src/Core/Auras/AuraCategoryIds.lua",
+		-- Must precede AuraFilters: it widens its spell-ID maps to every rank at load.
+		"src/Core/Auras/SpellRanks.lua",
 		"src/Core/Auras/AuraFilters.lua",
 		"src/Core/Kicks/KickSlot.lua",
 		-- Must precede AuraContainerDisplay: bar buttons resolve their fill through the catalog.

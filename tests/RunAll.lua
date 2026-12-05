@@ -40,6 +40,7 @@ local testFiles = {
     "tests/Core/TestAuraSounds.lua",
     "tests/Core/TestTtsPacks.lua",
     "tests/Core/TestAuraCategoryIds.lua",
+    "tests/Core/TestAuraFilters.lua",
     "tests/Core/TestSpellSearch.lua",
     "tests/Core/TestTestSpells.lua",
     "tests/Core/TestLegacyAddon.lua",

@@ -63,6 +63,7 @@ Core\Display\TextureSlotContainer.lua
 
 Core\Auras\AuraCategoryIds.lua
 Core\Auras\AuraTtsSounds.lua
+Core\Auras\SpellRanks.lua
 Core\Auras\AuraFilters.lua
 Core\Auras\SpellNameIndex.lua
 Core\Auras\SpellSearch.lua
@@ -70,7 +71,6 @@ Core\Auras\AuraCountdownText.lua
 Core\Auras\AuraMasque.lua
 Core\Auras\AuraButtonPaint.lua
 Core\Auras\AuraContainerDisplay.lua
-Core\Auras\SpellRanks.lua
 Core\Auras\TrackedBuffs.lua
 Core\Auras\ClassBuffs.lua
 

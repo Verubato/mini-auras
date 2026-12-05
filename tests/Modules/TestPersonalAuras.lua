@@ -11,7 +11,6 @@ local acm = require("AuraContainerMock")
 local env = moduleEnv.build()
 local addon = env.addon
 
-env.loadModule("src/Core/Auras/SpellRanks.lua")
 env.loadModule("src/Modules/PersonalAuras/Groups.lua")
 env.loadModule("src/Modules/PersonalAuras/Sound.lua")
 env.loadModule("src/Modules/PersonalAuras/Recorder.lua")
