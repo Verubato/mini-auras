@@ -258,6 +258,7 @@ L:RegisterLocale("ptBR", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Oculta a animação de recarga no ícone do berloque. O texto da contagem permanece.",
 	["Desaturate on cooldown"] = "Dessaturar em recarga",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Desenha o ícone do berloque em cinza durante a recarga.",
+	["Which side of the unit frame the icon sits on."] = "Em qual lado do quadro da unidade o ícone fica.",
 	["Show CC"] = "Mostrar CC",
 	["Show CC icons."] = "Mostrar ícones de controle.",
 	["Show defensives"] = "Defensivos",

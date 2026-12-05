@@ -258,6 +258,7 @@ L:RegisterLocale("koKR", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "장신구 아이콘의 재사용 대기시간 스와이프를 숨깁니다. 카운트다운 텍스트는 유지됩니다.",
 	["Desaturate on cooldown"] = "쿨다운 중 흑백",
 	["Draw the trinket icon in grey while it is on cooldown."] = "재사용 대기 중에는 장신구 아이콘을 회색으로 그립니다.",
+	["Which side of the unit frame the icon sits on."] = "아이콘이 유닛 프레임의 어느 쪽에 위치할지 정합니다.",
 	["Show CC"] = "CC 표시",
 	["Show CC icons."] = "CC 아이콘을 표시합니다.",
 	["Show defensives"] = "방어기술 표시",

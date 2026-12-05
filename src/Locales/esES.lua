@@ -258,6 +258,7 @@ L:RegisterLocale("esES", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Oculta el barrido de enfriamiento del icono del abalorio. El texto de cuenta atrás permanece.",
 	["Desaturate on cooldown"] = "Desaturar en recarga",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Dibuja el icono del abalorio en gris mientras está en enfriamiento.",
+	["Which side of the unit frame the icon sits on."] = "En qué lado del marco de unidad se coloca el icono.",
 	["Show CC"] = "Mostrar CC",
 	["Show CC icons."] = "Mostrar iconos de CC.",
 	["Show defensives"] = "Defensivos",

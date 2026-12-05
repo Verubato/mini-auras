@@ -258,6 +258,7 @@ L:RegisterLocale("itIT", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Nasconde l'animazione di ricarica sull'icona del monile. Il testo del conto alla rovescia resta.",
 	["Desaturate on cooldown"] = "Desatura in ricarica",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Disegna l'icona del monile in grigio durante la ricarica.",
+	["Which side of the unit frame the icon sits on."] = "Su quale lato del riquadro unità si trova l'icona.",
 	["Show CC"] = "Mostra CC",
 	["Show CC icons."] = "Mostra le icone CC.",
 	["Show defensives"] = "Mostra difensivi",

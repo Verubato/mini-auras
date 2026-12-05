@@ -259,6 +259,7 @@ L:SetDefaultStrings({
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Hide the cooldown swipe on the trinket icon. The countdown text stays.",
 	["Desaturate on cooldown"] = "Desaturate on cooldown",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Draw the trinket icon in grey while it is on cooldown.",
+	["Which side of the unit frame the icon sits on."] = "Which side of the unit frame the icon sits on.",
 	["Show CC"] = "Show CC",
 	["Show CC icons."] = "Show CC icons.",
 	["Show defensives"] = "Show defensives",

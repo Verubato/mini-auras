@@ -82,8 +82,14 @@ local function UpdateUnit(unit, durationData)
 end
 
 local function AnchorContainerToFrame(container, anchorFrame)
+	local point, relativePoint = options.Point, options.RelativePoint
+
+	if options.Anchor == "RIGHT" then
+		point, relativePoint = relativePoint, point
+	end
+
 	container.Frame:ClearAllPoints()
-	container.Frame:SetPoint(options.Point, anchorFrame, options.RelativePoint, options.Offset.X, options.Offset.Y)
+	container.Frame:SetPoint(point, anchorFrame, relativePoint, options.Offset.X, options.Offset.Y)
 	container.Frame:SetAlpha(1)
 end
 

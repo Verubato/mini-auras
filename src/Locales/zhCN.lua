@@ -258,6 +258,7 @@ L:RegisterLocale("zhCN", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "隐藏饰品图标上的冷却滑动动画。倒计时文字保留。",
 	["Desaturate on cooldown"] = "冷却时去色",
 	["Draw the trinket icon in grey while it is on cooldown."] = "饰品冷却期间以灰色绘制图标。",
+	["Which side of the unit frame the icon sits on."] = "图标位于单位框体的哪一侧。",
 	["Show CC"] = "显示CC",
 	["Show CC icons."] = "显示控制图标。",
 	["Show defensives"] = "显示防御技能",

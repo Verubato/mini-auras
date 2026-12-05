@@ -172,3 +172,45 @@ fw.describe("Trinkets - a client without arena", function()
 		assert(AnchoredCount() >= 1, "the gate is read on every refresh, not just the first one")
 	end)
 end)
+
+fw.describe("Trinkets - which side of the frame the icon hangs off", function()
+	local options = env.addon.Framework:GetSavedVars().Modules.Trinkets
+
+	---The points the first anchored container was given.
+	---@return string point, table relativeTo, string relativePoint, number x, number y
+	local function PointOnFirst()
+		for _, container in ipairs(containers) do
+			if AnchorOf(container) == first then
+				return container.Frame:GetPoint(1)
+			end
+		end
+	end
+
+	fw.it("keeps the icon outside the left edge by default", function()
+		first:Show()
+		trinkets:Refresh()
+
+		local point, relativeTo, relativePoint, x, y = PointOnFirst()
+
+		fw.eq(point, "RIGHT")
+		fw.eq(relativeTo, first)
+		fw.eq(relativePoint, "LEFT")
+		fw.eq(x, -2)
+		fw.eq(y, 0)
+	end)
+
+	fw.it("mirrors onto the right edge, keeping the offset as it is", function()
+		options.Anchor = "RIGHT"
+		trinkets:Refresh()
+
+		local point, relativeTo, relativePoint, x, y = PointOnFirst()
+
+		options.Anchor = "LEFT"
+
+		fw.eq(point, "LEFT")
+		fw.eq(relativeTo, first)
+		fw.eq(relativePoint, "RIGHT")
+		fw.eq(x, -2)
+		fw.eq(y, 0)
+	end)
+end)

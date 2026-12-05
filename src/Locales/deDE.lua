@@ -258,6 +258,7 @@ L:RegisterLocale("deDE", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Blendet die Abklingzeit-Animation am Schmuckstück-Symbol aus. Der Countdown-Text bleibt.",
 	["Desaturate on cooldown"] = "Bei Cooldown entsättigen",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Zeichnet das Schmuckstück-Symbol grau, solange es auf Abklingzeit ist.",
+	["Which side of the unit frame the icon sits on."] = "Auf welcher Seite des Einheitenfensters das Symbol sitzt.",
 	["Show CC"] = "CC anzeigen",
 	["Show CC icons."] = "CC-Symbole anzeigen.",
 	["Show defensives"] = "Defensive",

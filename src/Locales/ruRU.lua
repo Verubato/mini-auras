@@ -258,6 +258,7 @@ L:RegisterLocale("ruRU", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Скрывает анимацию перезарядки на иконке аксессуара. Текст отсчета остается.",
 	["Desaturate on cooldown"] = "Серый при перезарядке",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Рисует иконку аксессуара серой во время перезарядки.",
+	["Which side of the unit frame the icon sits on."] = "С какой стороны рамки юнита находится иконка.",
 	["Show CC"] = "Контроль",
 	["Show CC icons."] = "Показывать иконки контроля.",
 	["Show defensives"] = "Защитные",

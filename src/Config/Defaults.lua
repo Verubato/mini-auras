@@ -557,6 +557,8 @@ local dbDefaults = {
 
 			ExcludePlayer = false,
 
+			-- Which side of the frame the icon hangs off. RIGHT swaps Point and RelativePoint.
+			Anchor = "LEFT",
 			Point = "RIGHT",
 			RelativePoint = "LEFT",
 			Offset = {

@@ -258,6 +258,7 @@ L:RegisterLocale("frFR", function() return {
 	["Hide the cooldown swipe on the trinket icon. The countdown text stays."] = "Masque l'animation de recharge sur l'icône du trinket. Le texte du compte à rebours reste.",
 	["Desaturate on cooldown"] = "Désaturer en recharge",
 	["Draw the trinket icon in grey while it is on cooldown."] = "Affiche l'icône du trinket en gris pendant sa recharge.",
+	["Which side of the unit frame the icon sits on."] = "De quel côté du cadre d'unité l'icône se place.",
 	["Show CC"] = "Afficher les CC",
 	["Show CC icons."] = "Affiche les icônes de CC.",
 	["Show defensives"] = "Défensifs",

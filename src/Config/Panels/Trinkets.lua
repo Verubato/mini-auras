@@ -9,6 +9,8 @@ local helpers = addon.Config.PanelHelpers
 local dbDefaults = addon.Config.Defaults
 local moduleName = addon.Utils.ModuleName
 
+local ANCHOR_OPTIONS = { "LEFT", "RIGHT" }
+
 ---@class TrinketsConfig
 local M = {}
 
@@ -159,6 +161,19 @@ function M:Build(panel)
 
 	fontScaleSlider.Slider:SetPoint("TOPLEFT", iconSizeSlider.Slider, "BOTTOMLEFT", 0, -verticalSpacing * 3)
 
+	local anchorDdl = helpers:BuildLabelledDropdown({
+		Parent = panel,
+		LabelText = L["Anchor"],
+		Tooltip = L["Which side of the unit frame the icon sits on."],
+		Items = ANCHOR_OPTIONS,
+		Target = db.Modules.Trinkets,
+		Key = "Anchor",
+		Width = (columns / 2) * columnWidth - horizontalSpacing,
+		SettingsKey = moduleName.Trinkets,
+	})
+
+	anchorDdl.Label:SetPoint("TOPLEFT", fontScaleSlider.Slider, "BOTTOMLEFT", 0, -verticalSpacing * 3)
+
 	local offsetXSlider = helpers:BuildOffsetSliders({
 		Parent = panel,
 		Offset = db.Modules.Trinkets.Offset,
@@ -167,7 +182,7 @@ function M:Build(panel)
 		SettingsKey = moduleName.Trinkets,
 	})
 
-	offsetXSlider.Slider:SetPoint("TOPLEFT", fontScaleSlider.Slider, "BOTTOMLEFT", 0, -verticalSpacing * 3)
+	offsetXSlider.Slider:SetPoint("TOPLEFT", anchorDdl, "BOTTOMLEFT", 0, -verticalSpacing * 3)
 
 	local lines = mini:TextBlock({
 		Parent = panel,
