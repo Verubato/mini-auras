@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed interrupt lockout durations and Ally Kicks cooldowns on WoW Forever.
 - Added Faerie Swarm to the enemy debuff announcements.
 - Added Hide swipe and Desaturate on cooldown options to trinkets.
 - Added an anchor side option to trinkets, so the icon can sit on the left or right of the frame.

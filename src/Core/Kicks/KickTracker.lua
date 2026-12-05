@@ -51,7 +51,7 @@ local function GetAllyInterruptSpellId(unit)
 		end
 	end
 	local _, classToken = UnitClass(unit)
-	return classToken and kickData.ClassInterruptSpell[classToken]
+	return classToken and kickData:GetClassInterruptSpell(classToken)
 end
 
 -- When the local player did not cast the interrupt, infer which ally kicked.
@@ -97,7 +97,7 @@ local function InferAllyKick()
 		end
 
 		allyKickTexture = texture or KICK_ICON
-		allyKickDuration = kickData.SpellLockoutDuration[onlySpellId] or DEFAULT_KICK_DURATION
+		allyKickDuration = kickData:GetLockoutDuration(onlySpellId) or DEFAULT_KICK_DURATION
 	end
 
 	return allyKickTexture, allyKickDuration
@@ -382,7 +382,7 @@ playerKickFrame:SetScript("OnEvent", function(_, event, _, _, spellId)
 		return
 	end
 
-	local duration = kickData.SpellLockoutDuration[spellId]
+	local duration = kickData:GetLockoutDuration(spellId)
 	if not duration then
 		return
 	end

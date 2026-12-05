@@ -138,6 +138,13 @@ local function OnInterrupted(unit, interruptedSpellId, interruptedBy)
 	end
 end
 
+---The cooldown to assume for an interrupt. Forever has its own, keyed by rank family.
+---@param spellId number
+---@return number?
+local function FallbackCooldown(spellId)
+	return kickData:GetKickCooldown(spellId) or FALLBACK_COOLDOWNS[spellId]
+end
+
 ---The interrupt the player is expected to press, from their spec where it is known and their class
 ---otherwise.
 ---@return number? spellId
@@ -156,9 +163,9 @@ local function ResolvePlayerInterrupt()
 	end
 
 	local _, classToken = UnitClass("player")
-	local spellId = classToken and kickData.ClassInterruptSpell[classToken]
+	local spellId = classToken and kickData:GetClassInterruptSpell(classToken)
 
-	return spellId, spellId and FALLBACK_COOLDOWNS[spellId]
+	return spellId, spellId and FallbackCooldown(spellId)
 end
 
 ---@param spellId number
@@ -226,13 +233,17 @@ end
 local function OnOwnCast(spellId)
 	-- The player's own spell IDs are readable, unlike everybody else's. The guard is for the pet
 	-- token, where indexing the lookup with a secret would be a hard error rather than a miss.
-	if spellId == nil or issecretvalue(spellId) or not INTERRUPT_SPELL_IDS[spellId] then
+	if spellId == nil or issecretvalue(spellId) then
+		return
+	end
+
+	if not INTERRUPT_SPELL_IDS[spellId] and not kickData:GetKickCooldown(spellId) then
 		return
 	end
 
 	-- Pressing it settles which interrupt they have, which a spec that never resolved could not.
-	if not ownRecord or ownRecord.SpellId ~= spellId then
-		ownRecord = BuildOwnRecord(spellId, FALLBACK_COOLDOWNS[spellId] or DEFAULT_COOLDOWN)
+	if not ownRecord or not kickData:IsSameInterrupt(ownRecord.SpellId, spellId) then
+		ownRecord = BuildOwnRecord(spellId, FallbackCooldown(spellId) or DEFAULT_COOLDOWN)
 	end
 
 	local startTime, duration = PlayerSpellCooldown(spellId)
@@ -337,7 +348,7 @@ function M:RefreshOwn()
 
 	ownRecord = BuildOwnRecord(spellId, cooldown or DEFAULT_COOLDOWN)
 
-	if previous and previous.SpellId == spellId then
+	if previous and kickData:IsSameInterrupt(previous.SpellId, spellId) then
 		ownRecord.ExpireAt = previous.ExpireAt
 		ownRecord.Duration = previous.Duration
 	end

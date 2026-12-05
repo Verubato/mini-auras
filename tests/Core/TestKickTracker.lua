@@ -21,9 +21,18 @@ _G.C_Spell.GetSpellTexture = function(spellId)
 	return "tex:" .. tostring(spellId)
 end
 
+local classic = false
+local expansionLevel = 0
+_G.GetClassicExpansionLevel = function()
+	return expansionLevel
+end
+
 local addon = {
 	Utils = {
 		WoWEx = {
+			IsClassic = function()
+				return classic
+			end,
 			CreateDuration = function(_, startTime, duration)
 				return { start = startTime, duration = duration }
 			end,
@@ -40,6 +49,7 @@ local addon = {
 	Config = {},
 }
 
+assert(loadfile("src/Core/Auras/SpellRanks.lua"))("MiniAuras", addon)
 assert(loadfile("src/Core/Kicks/KickData.lua"))("MiniAuras", addon)
 assert(loadfile("src/Core/Kicks/KickEvents.lua"))("MiniAuras", addon)
 assert(loadfile("src/Core/Kicks/KickTracker.lua"))("MiniAuras", addon)
@@ -221,4 +231,71 @@ fw.describe("KickTracker - the interrupt data", function()
 		assert(#missing == 0, "a lockout drawn from these would be the 3s default: "
 			.. table.concat(missing, ", "))
 	end)
+end)
+
+fw.describe("KickData - WoW Forever lockouts", function()
+	local kickData = addon.Core.KickData
+
+	local function onClassic(level, fn)
+		classic = true
+		expansionLevel = level
+		local ok, err = pcall(fn)
+		classic = false
+		expansionLevel = 0
+		assert(ok, err)
+	end
+
+	fw.it("uses the vanilla and TBC lockouts below Wrath", function()
+		onClassic(1, function()
+			assert(kickData:GetLockoutDuration(1766) == 5, "Kick")
+			assert(kickData:GetLockoutDuration(2139) == 10, "Counterspell")
+			assert(kickData:GetLockoutDuration(19244) == 8, "Spell Lock")
+		end)
+	end)
+
+	fw.it("uses the Wrath lockouts at Wrath and later", function()
+		onClassic(2, function()
+			assert(kickData:GetLockoutDuration(1766) == 5, "Kick is unchanged")
+			assert(kickData:GetLockoutDuration(2139) == 8, "Counterspell")
+			assert(kickData:GetLockoutDuration(19244) == 6, "Spell Lock")
+		end)
+	end)
+
+	fw.it("resolves a lower rank to the lockout of its spell", function()
+		onClassic(0, function()
+			assert(kickData:GetLockoutDuration(1769) == 5, "Kick rank 4")
+			assert(kickData:GetLockoutDuration(1672) == 6, "Shield Bash rank 3")
+			assert(kickData:GetLockoutDuration(10414) == 2, "Earth Shock rank 7")
+			assert(kickData:GetLockoutDuration(19647) == 8, "Spell Lock rank 2")
+		end)
+	end)
+
+	fw.it("falls back to the Forever interrupt of a class", function()
+		onClassic(0, function()
+			assert(kickData:GetClassInterruptSpell("SHAMAN") == 8042, "Earth Shock")
+			assert(kickData:GetClassInterruptSpell("WARLOCK") == 19244, "Spell Lock")
+		end)
+	end)
+
+	fw.it("leaves retail on its own table", function()
+		expansionLevel = 2
+		local ok, err = pcall(function()
+			assert(kickData:GetLockoutDuration(1766) == 3, "Kick")
+			assert(kickData:GetLockoutDuration(2139) == 6, "Counterspell")
+			assert(kickData:GetLockoutDuration(1769) == nil, "a Forever rank is no retail interrupt")
+			assert(kickData:GetClassInterruptSpell("SHAMAN") == 57994, "Wind Shear")
+		end)
+		expansionLevel = 0
+		assert(ok, err)
+	end)
+
+	fw.it("counts every rank as one interrupt on Forever only", function()
+		onClassic(0, function()
+			assert(kickData:IsSameInterrupt(1766, 1769), "Kick ranks")
+			assert(not kickData:IsSameInterrupt(1766, 6552), "Kick and Pummel")
+		end)
+		assert(not kickData:IsSameInterrupt(1766, 1769), "retail has no ranks")
+	end)
+
+	_G.GetClassicExpansionLevel = nil
 end)

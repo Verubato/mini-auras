@@ -667,3 +667,79 @@ fw.describe("AllyKickTracker - test mode", function()
 		assert(#VisibleBars() == 0, "nothing recorded, so nothing shown")
 	end)
 end)
+
+fw.describe("AllyKickTracker - the player's own row on WoW Forever", function()
+	local COUNTERSPELL = 2139
+	local KICK_RANK_4 = 1769
+
+	local function onForever(level, fn)
+		wow.setProjectId(_G.WOW_PROJECT_CAMELOT)
+		_G.GetClassicExpansionLevel = function()
+			return level
+		end
+		local ok, err = pcall(fn)
+		wow.setProjectId(_G.WOW_PROJECT_MAINLINE)
+		_G.GetClassicExpansionLevel = nil
+		assert(ok, err)
+	end
+
+	fw.before_each(function()
+		Reset()
+		options.ShowOwnCooldown = true
+		_G.C_Spell.GetSpellCooldown = nil
+	end)
+
+	fw.it("falls back to the Forever interrupt of the class, with its vanilla cooldown", function()
+		onForever(0, function()
+			wow.setUnitClass("player", "MAGE")
+			module:Refresh()
+			Cast(COUNTERSPELL)
+
+			local time = VisibleBars()[1]._createdFontStrings[2]
+			assert(time._lastArgs.SetText[1] == "30", "Counterspell's 30s before Wrath")
+		end)
+	end)
+
+	fw.it("shortens the Counterspell cooldown at Wrath", function()
+		onForever(2, function()
+			wow.setUnitClass("player", "MAGE")
+			module:Refresh()
+			Cast(COUNTERSPELL)
+
+			local time = VisibleBars()[1]._createdFontStrings[2]
+			assert(time._lastArgs.SetText[1] == "24", "Counterspell's 24s at Wrath")
+		end)
+	end)
+
+	fw.it("recognises a lower rank cast and gives it the cooldown of its spell", function()
+		onForever(0, function()
+			wow.setUnitClass("player", "ROGUE")
+			module:Refresh()
+			Cast(KICK_RANK_4)
+
+			local time = VisibleBars()[1]._createdFontStrings[2]
+			assert(time._lastArgs.SetText[1] == "10", "Kick rank 4 shares Kick's 10s")
+		end)
+	end)
+
+	fw.it("leaves retail casts of a Forever-only spell unrecognised", function()
+		wow.setUnitClass("player", "ROGUE")
+		module:Refresh()
+		Cast(8042)
+
+		local time = VisibleBars()[1]._createdFontStrings[2]
+		assert(time._lastArgs.SetText[1] == "Ready", "Earth Shock has a Forever cooldown but retail ignores it")
+	end)
+
+	fw.it("keeps a running cooldown when the row is rebuilt after a rank cast", function()
+		onForever(0, function()
+			wow.setUnitClass("player", "ROGUE")
+			module:Refresh()
+			Cast(KICK_RANK_4)
+			module:Refresh()
+
+			local time = VisibleBars()[1]._createdFontStrings[2]
+			assert(time._lastArgs.SetText[1] == "10", "Kick is still cooling down")
+		end)
+	end)
+end)

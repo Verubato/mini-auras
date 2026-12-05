@@ -1,5 +1,8 @@
 ---@type string, Addon
 local _, addon = ...
+local wowEx = addon.Utils.WoWEx
+
+local WRATH_EXPANSION_LEVEL = 2
 
 ---@class KickData
 local M = {}
@@ -25,6 +28,59 @@ M.SpellLockoutDuration = {
 	[132409] = 5, -- Spell Lock (Warlock pet)
 	[119910] = 5, -- Command Demon: Spell Lock (Warlock player-side cast)
 	[15487]  = 4, -- Silence (Shadow Priest)
+}
+
+-- WoW Forever lockouts by base rank id. Every other rank resolves to its family's first id.
+---@type table<number, number>
+M.ClassicSpellLockoutDuration = {
+	[1766]    = 5,  -- Kick
+	[6552]    = 4,  -- Pummel
+	[72]      = 6,  -- Shield Bash
+	[2139]    = 10, -- Counterspell
+	[8042]    = 2,  -- Earth Shock
+	[57994]   = 2,  -- Wind Shear
+	[19244]   = 8,  -- Spell Lock
+	[16979]   = 4,  -- Feral Charge - Bear
+	[1238122] = 4,  -- Feral Charge - Bear (Forever id)
+	[47528]   = 4,  -- Mind Freeze
+}
+
+-- Overrides of ClassicSpellLockoutDuration on Wrath-era rules and later.
+---@type table<number, number>
+M.ClassicWrathSpellLockoutDuration = {
+	[2139]  = 8, -- Counterspell
+	[19244] = 6, -- Spell Lock
+}
+
+-- WoW Forever interrupt cooldowns by base rank id.
+---@type table<number, number>
+M.ClassicKickCooldown = {
+	[1766]    = 10, -- Kick
+	[6552]    = 10, -- Pummel
+	[72]      = 12, -- Shield Bash
+	[2139]    = 30, -- Counterspell
+	[8042]    = 6,  -- Earth Shock
+	[57994]   = 6,  -- Wind Shear
+	[19244]   = 24, -- Spell Lock
+	[16979]   = 15, -- Feral Charge - Bear
+	[1238122] = 15, -- Feral Charge - Bear (Forever id)
+	[47528]   = 10, -- Mind Freeze
+}
+
+-- Overrides of ClassicKickCooldown on Wrath-era rules and later.
+---@type table<number, number>
+M.ClassicWrathKickCooldown = {
+	[2139] = 24, -- Counterspell
+}
+
+-- Class token fallback on WoW Forever, where the retail interrupts do not exist.
+---@type table<string, number>
+M.ClassicClassInterruptSpell = {
+	["WARRIOR"] = 6552, -- Pummel
+	["ROGUE"]   = 1766, -- Kick
+	["MAGE"]    = 2139, -- Counterspell
+	["SHAMAN"]  = 8042, -- Earth Shock
+	["WARLOCK"] = 19244, -- Spell Lock
 }
 
 -- Class token fallback used when a unit's spec is unknown.
@@ -114,6 +170,75 @@ M.SpecData = {
 	[257] = { SpellId = nil,    KickCd = nil,  IsCaster = false, IsHealer = true , Class = "PRIEST" }, -- Holy
 	[258] = { SpellId = 15487,  KickCd = 45,   IsCaster = true,  IsHealer = false, Class = "PRIEST" }, -- Shadow (Silence)
 }
+
+---The interrupt a class falls back to when its spec is unknown.
+---@param classToken string
+---@return number?
+function M:GetClassInterruptSpell(classToken)
+	if wowEx:IsClassic() then
+		return M.ClassicClassInterruptSpell[classToken]
+	end
+
+	return M.ClassInterruptSpell[classToken]
+end
+
+---Resolves a Forever spell to its table value, through its rank family and the expansion level.
+---@param spellId number
+---@param base table<number, number>
+---@param wrath table<number, number>
+---@return number?
+local function ClassicValue(spellId, base, wrath)
+	local family = addon.Core.SpellRanks:FamilyOf(spellId)
+	local baseId = family and family[1] or spellId
+	local level = GetClassicExpansionLevel and GetClassicExpansionLevel() or 0
+
+	if level >= WRATH_EXPANSION_LEVEL and wrath[baseId] then
+		return wrath[baseId]
+	end
+
+	return base[baseId]
+end
+
+---Whether two spell ids are the same interrupt, counting every rank on Forever as one.
+---@param first number
+---@param second number
+---@return boolean
+function M:IsSameInterrupt(first, second)
+	if first == second then
+		return true
+	end
+
+	if not wowEx:IsClassic() then
+		return false
+	end
+
+	local ranks = addon.Core.SpellRanks
+	local firstFamily = ranks:FamilyOf(first)
+
+	return firstFamily ~= nil and firstFamily == ranks:FamilyOf(second)
+end
+
+---The lockout in seconds for an interrupt spell, or nil when it is not one.
+---@param spellId number
+---@return number?
+function M:GetLockoutDuration(spellId)
+	if not wowEx:IsClassic() then
+		return M.SpellLockoutDuration[spellId]
+	end
+
+	return ClassicValue(spellId, M.ClassicSpellLockoutDuration, M.ClassicWrathSpellLockoutDuration)
+end
+
+---The cooldown in seconds of a Forever interrupt spell. Nil off Forever or for a spell that is not one.
+---@param spellId number
+---@return number?
+function M:GetKickCooldown(spellId)
+	if not wowEx:IsClassic() then
+		return nil
+	end
+
+	return ClassicValue(spellId, M.ClassicKickCooldown, M.ClassicWrathKickCooldown)
+end
 
 ---@class KickSpecData
 ---@field SpellId number?  -- interrupt spell ID; nil = spec has no interrupt
