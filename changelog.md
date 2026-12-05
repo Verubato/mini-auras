@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased
+## 5.47.0
 
-- Fixed interrupt lockout durations and Ally Kicks cooldowns on WoW Forever.
-- Added Faerie Swarm to the enemy debuff announcements.
+- Added an Enable in row to frame auras, so they can be switched off in raids, battlegrounds, or anywhere else.
 - Added Hide swipe and Desaturate on cooldown options to trinkets.
 - Added an anchor side option to trinkets, so the icon can sit on the left or right of the frame.
-- Added an Enable in row to frame auras, so they can be switched off in raids, battlegrounds, or anywhere else.
+- Added Faerie Swarm to the enemy debuff announcements.
 - Frame auras no longer turn Blizzard's own party and raid frame auras back on if you had them off before.
+- Fixed interrupt lockout durations and Ally Kicks cooldowns on WoW Forever.
+- Crowd control, defensive, and important auras now match every rank of a spell on WoW Forever.
 
 ## 5.46.2
 

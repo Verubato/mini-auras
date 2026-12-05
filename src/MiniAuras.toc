@@ -3,7 +3,7 @@
 ## Notes: Shows CC and important spells on frames/nameplates/alerts in PvP.
 ## Category: Mini
 ## Author: Verz
-## Version: 5.46.2
+## Version: 5.47.0
 ## SavedVariables: MiniAurasDB
 ## OptionalDeps: MiniCC, ElvUI, Grid2, DandersFrames, FrameSort, Masque, TPerl, TidyPlates_ThreatPlates, VuhDo, BuzzardFrames, NDui, EllesmereUIUnitFrames, FlareUI
 ## IconTexture: Interface\AddOns\MiniAuras\Icon.blp

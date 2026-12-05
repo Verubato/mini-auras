@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.46.2. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.47.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -1191,9 +1191,15 @@ party frames. Trinket data comes from the C_PvP API, not from auras.
 | Exclude self | on/off | off |
 | Show border | on/off | off |
 | Colour | swatch | white |
+| Hide swipe | on/off (the global Disable Swipe still wins) | off |
+| Desaturate on cooldown | on/off (grey while the trinket is on cooldown) | off |
 | Icon Size | 10-100 | 40 |
 | Font Scale | 0.5-2.0, step 0.05 | 1.0 |
+| Anchor | LEFT / RIGHT (since 5.47.0) | LEFT |
 | Offset X / Y | -200..200 | -2 / 0 (icon hangs left of the frame) |
+
+**Anchor** RIGHT hangs the icon off the frame's right edge instead. Offset X still means positive
+moves right on either side, so after switching to RIGHT a positive X gives the gap back.
 
 Stated limitations (shown on the page): only works inside arena, and it cannot see a trinket
 used in the starting room.
@@ -1398,7 +1404,10 @@ earlier versions left out there, and Personal Auras groups offer the All ranks c
 only: Combustion, Arcane Power, Ice Barrier, Ice Block, Berserk, Templar's Bulwark, Blade Flurry,
 Rage of the Farseer, Death Wish, and Sweeping Strikes. Frame Auras buffs and the missing class
 buff mark match every rank of a spell there, and the mark also counts the single-target and
-group halves of Fortitude, Mark of the Wild, and Arcane Intellect as the same buff.
+group halves of Fortitude, Mark of the Wild, and Arcane Intellect as the same buff. Since 5.47.0
+crowd control, defensive, and important auras match every rank of a spell there too, and the
+kick lockouts and Ally Kicks cooldowns use Classic values: Kick 5s lockout / 10s cooldown,
+Pummel 4/10, Shield Bash 6/12, Counterspell 10/30, Earth Shock 2/6, and Spell Lock 8/24.
 
 ## Public API (for addon authors)
 
