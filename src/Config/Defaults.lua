@@ -41,13 +41,12 @@ local dbDefaults = {
 	-- Not a profile payload key. Chasing a problem is about the player's own session, not about
 	-- the group the profile is for.
 	DebugMode = true,
-	-- Which of Blizzard's own party and raid frame aura rows Frame Auras has switched off, so a
-	-- reload between the switch and the write still hands the row back. Each side holds false, or
-	-- the value Blizzard's row had when it was hidden. Written by the module.
+	-- Which of Blizzard's own party and raid frame aura rows Frame Auras has hidden, keyed by
+	-- character GUID. Empty so the clean keeps the per-character keys.
 	--
 	-- Not a profile payload key. A cvar belongs to the client, so a profile that never enabled a
 	-- side must not be able to answer for what the client had.
-	FrameAuraCVars = { Buffs = false, Debuffs = false },
+	FrameAuraCVars = {},
 	-- Temporary. True when first-time setup ran without MiniCCDB, so a legacy table appearing on
 	-- a later login can still be offered for import.
 	MissedLegacyImport = false,

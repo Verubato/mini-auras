@@ -119,10 +119,12 @@ fw.describe("Migrator - the per-player caches", function()
 			WhatsNew = { "5.19.0" },
 			Profiles = { PvP = { GlowType = "Slot Glow" } },
 			Pending = { SomeFutureMarker = true },
+			FrameAuraCVars = { ["Player-1-ABC"] = { Buffs = "1" } },
 		}
 
 		local db = migrator:GetAndUpgradeDb()
 
+		assert(db.FrameAuraCVars["Player-1-ABC"].Buffs == "1", "FrameAuraCVars")
 		assert(db.SpecCache["Player-1-ABC"].SpecId == 105, "SpecCache")
 		assert(db.AutoSwitch.arena == "PvP", "AutoSwitch")
 		assert(db.WhatsNew[1] == "5.19.0", "WhatsNew")

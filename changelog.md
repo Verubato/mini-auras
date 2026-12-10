@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed Blizzard's own party and raid buffs and debuffs showing alongside frame auras after switching characters.
+- Fixed Blizzard's own party and raid buffs and debuffs staying hidden after switching frame auras off, when another character had used them.
+
 ## 5.47.0
 
 - Added an Enable in row to frame auras, so they can be switched off in raids, battlegrounds, or anywhere else.

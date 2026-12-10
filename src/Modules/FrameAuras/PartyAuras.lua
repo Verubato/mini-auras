@@ -154,9 +154,10 @@ addon.Modules.FrameAuras.PartyAuras = M
 -- Whether each side is drawing right now.
 local active = { Buffs = false, Debuffs = false }
 local testModeActive = false
--- Whether each side was last wanted in a place the module may run, so the cvar is only ever acted
--- on at an edge.
+-- Whether each side was last wanted in a place the module may run.
 local cvarState = { Buffs = nil, Debuffs = nil }
+-- The cvars are per character and only hold theirs once this has fired.
+local variablesLoaded = false
 -- Bumped on every refresh. An entry stamped with the current one is already drawn to the current
 -- settings, so a re-point can skip the geometry and only tell its displays who they are now.
 local generation = 0
@@ -179,6 +180,9 @@ local crowdControlDebuffCandidates
 local eventsFrame
 ---@type EventGate?
 local rosterGate
+---@type EventGate?
+local cvarGate
+local loadFrame
 ---@type UnitStatePollerSubscriber?
 local stateSub
 local hooked = false
@@ -1745,25 +1749,73 @@ local function AnySideActive()
 	return active.Buffs or active.Debuffs
 end
 
----The record of which rows this has hidden, read when a job runs rather than when it is queued.
----@return table<string, string|false>
-local function HeldRows()
+---This character's record of hidden rows, read when a job runs and not when it is queued.
+---Nil when there is none and create is not set, or when the client does not know the character.
+---@param create boolean?
+---@return table<string, string|false>?
+local function HeldRows(create)
+	local key = UnitGUID("player")
+
+	if not key then
+		return nil
+	end
+
 	local db = mini:GetSavedVars()
+	local all = db.FrameAuraCVars
 
-	db.FrameAuraCVars = db.FrameAuraCVars or {}
+	if not all then
+		if not create then
+			return nil
+		end
 
-	return db.FrameAuraCVars
+		all = {}
+		db.FrameAuraCVars = all
+	end
+
+	local held = all[key]
+
+	if not held and create then
+		held = {}
+		all[key] = held
+	end
+
+	return held
+end
+
+---Takes over a record from before it was kept per character, for a row this character has hidden.
+local function ClaimLegacyRecord()
+	local record = mini:GetSavedVars().FrameAuraCVars
+
+	if type(record) ~= "table" or not UnitGUID("player") then
+		return
+	end
+
+	for _, side in ipairs(SIDES) do
+		local value = record[side]
+
+		-- Only a row still hidden can be one this character hid.
+		if type(value) == "string" and GetCVar(CVARS[side]) == CVAR_HIDDEN then
+			HeldRows(true)[side] = value
+		end
+
+		record[side] = nil
+	end
 end
 
 ---Hides Blizzard's own row for one side, but only if it was showing.
 ---@param side "Buffs"|"Debuffs"
 local function TakeRow(side)
-	local held = HeldRows()
 	local name = CVARS[side]
 	local current = GetCVar(name)
 
 	-- A row the player hid themselves is not ours to record or to give back.
 	if current == nil or current == CVAR_HIDDEN then
+		return
+	end
+
+	local held = HeldRows(true)
+
+	if not held then
 		return
 	end
 
@@ -1777,7 +1829,7 @@ end
 ---@param side "Buffs"|"Debuffs"
 local function ReleaseRow(side)
 	local held = HeldRows()
-	local recorded = held[side]
+	local recorded = held and held[side]
 
 	if not recorded then
 		return
@@ -1792,7 +1844,93 @@ local function ReleaseRow(side)
 	held[side] = false
 end
 
----Tells the client whether to draw its own row for one side, but only where the answer moved.
+local function SyncBuffsRow()
+	if cvarState.Buffs then
+		TakeRow("Buffs")
+	else
+		ReleaseRow("Buffs")
+	end
+end
+
+local function SyncDebuffsRow()
+	if cvarState.Debuffs then
+		TakeRow("Debuffs")
+	else
+		ReleaseRow("Debuffs")
+	end
+end
+
+---Queues the take or release for one side, deciding which when the job runs.
+---@param side "Buffs"|"Debuffs"
+local function QueueSyncRow(side)
+	mini:RunWhenCombatEnds(side == "Buffs" and SyncBuffsRow or SyncDebuffsRow, CVAR_WORK_KEY .. side)
+end
+
+---Hides the row again if something showed it while a side is live.
+---@param side "Buffs"|"Debuffs"
+local function ReassertRow(side)
+	if not variablesLoaded or GetCVar(CVARS[side]) == CVAR_HIDDEN then
+		return
+	end
+
+	QueueSyncRow(side)
+end
+
+---@param _frame table
+---@param _event string
+---@param name string?
+local function OnCVarEvent(_frame, _event, name)
+	if name ~= CVARS.Buffs and name ~= CVARS.Debuffs then
+		return
+	end
+
+	for _, side in ipairs(SIDES) do
+		if cvarState[side] then
+			ReassertRow(side)
+		end
+	end
+end
+
+---Listens for the client rewriting the cvars only while a side is live.
+local function SyncCVarEvents()
+	local live = cvarState.Buffs == true or cvarState.Debuffs == true
+
+	if not cvarGate then
+		if not live then
+			return
+		end
+
+		local cvarFrame = CreateFrame("Frame")
+		cvarFrame:SetScript("OnEvent", OnCVarEvent)
+		cvarGate = eventGate:New(cvarFrame, { "CVAR_UPDATE" })
+	end
+
+	cvarGate:SetActive(live)
+end
+
+---Settles both sides once the character's own cvars are in.
+local function OnVariablesLoaded(self)
+	self:UnregisterEvent("VARIABLES_LOADED")
+	variablesLoaded = true
+	ClaimLegacyRecord()
+
+	for _, side in ipairs(SIDES) do
+		QueueSyncRow(side)
+	end
+end
+
+---Waits for the cvars even with both sides off, since an earlier session may owe a row back.
+local function ListenForVariables()
+	if loadFrame or variablesLoaded then
+		return
+	end
+
+	loadFrame = CreateFrame("Frame")
+	loadFrame:SetScript("OnEvent", OnVariablesLoaded)
+	loadFrame:RegisterEvent("VARIABLES_LOADED")
+end
+
+---Tells the client whether to draw its own row for one side, re-checking a side that stays live.
 ---
 ---Deferred past combat, because flipping either cvar makes the client rebuild the raid frames,
 ---which it refuses to do mid-fight. Both decisions are made when the job runs, so a take and a
@@ -1801,18 +1939,19 @@ end
 ---@param live boolean
 local function ApplyCVar(side, live)
 	if cvarState[side] == live then
+		if live then
+			ReassertRow(side)
+		end
+
 		return
 	end
 
 	cvarState[side] = live
+	SyncCVarEvents()
 
-	mini:RunWhenCombatEnds(function()
-		if live then
-			TakeRow(side)
-		else
-			ReleaseRow(side)
-		end
-	end, CVAR_WORK_KEY .. side)
+	if variablesLoaded then
+		QueueSyncRow(side)
+	end
 end
 
 ---The hooks and events that keep the rows on frames the client re-points, re-sorts and hides.
@@ -1908,6 +2047,7 @@ function M:Refresh()
 		return
 	end
 
+	ListenForVariables()
 	generation = generation + 1
 
 	local allowed = moduleUtil:IsModuleEnabled(moduleName.FrameAuras)

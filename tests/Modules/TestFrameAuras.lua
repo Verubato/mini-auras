@@ -235,6 +235,18 @@ local function LastWrite(name)
 	return found
 end
 
+---What this character has hidden, as the module records it.
+---@return table<string, string|false>
+local function Held()
+	return (db.FrameAuraCVars or {})[_G.UnitGUID("player")] or {}
+end
+
+---@param record table?
+local function SetHeld(record)
+	db.FrameAuraCVars = db.FrameAuraCVars or {}
+	db.FrameAuraCVars[_G.UnitGUID("player")] = record
+end
+
 ---Fires one event at the frames listening for it. A refresh would carry a settings change with it.
 ---@param event string
 local function Fire(event)
@@ -266,8 +278,10 @@ local function SettleCVars()
 	env.instanceType = "none"
 	env.invalidateWorldState()
 	partyAuras:Refresh()
+	-- Lets the cvars count as loaded for every test after this.
+	Fire("VARIABLES_LOADED")
 
-	db.FrameAuraCVars = { Buffs = false, Debuffs = false }
+	SetHeld({ Buffs = false, Debuffs = false })
 	cvars.raidFramesDisplayBuffs = "1"
 	cvars.raidFramesDisplayDebuffs = "1"
 	ResetCVars()
@@ -532,28 +546,118 @@ fw.describe("Frame Auras - the rank family of one spell", function()
 end)
 
 fw.describe("Frame Auras - Blizzard's own aura rows", function()
-	fw.it("hands the row back on a login after a reload stranded the write", function()
-		-- What a reload mid-fight leaves behind: the side off, and the flag still set because the
-		-- write it was waiting on never reached the client.
+	fw.it("reads and writes nothing before the variables load", function()
+		-- Nothing has fired VARIABLES_LOADED yet in this file, so the cvars still hold another
+		-- character's values. The frame is emptied so nothing is built for a later test to count.
 		ResetCVars()
-		db.FrameAuraCVars = { Buffs = "1" }
-		cvars.raidFramesDisplayBuffs = "0"
-
-		-- The debuff side is the other half of the same pass: off, nothing held for it, and the
-		-- player keeping Blizzard's row hidden by their own choice. It must be left alone.
-		cvars.raidFramesDisplayDebuffs = "0"
-
+		memberFrame.unit = nil
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
 		partyAuras:Refresh()
 
-		local handed = LastWrite("raidFramesDisplayBuffs")
-		local untouched = LastWrite("raidFramesDisplayDebuffs")
+		local writes = #cvarWrites
+		local showing = cvars.raidFramesDisplayBuffs
 
-		db.FrameAuraCVars = nil
+		options.Buffs.Enabled = false
+		partyAuras:Refresh()
+		memberFrame.unit = "party1"
+
+		assert(writes == 0, "the cvar was written before the character's own had loaded")
+		assert(showing == "1", "so the row is still showing")
+	end)
+
+	fw.it("settles both sides once the variables load", function()
+		-- Both sides carry a legacy record. Buffs is live and Debuffs is off.
+		memberFrame.unit = nil
+		options.Buffs.Enabled = true
+		options.Debuffs.Enabled = false
+		cvars.raidFramesDisplayBuffs = "1"
+		cvars.raidFramesDisplayDebuffs = "0"
+		SetHeld(nil)
+		db.FrameAuraCVars.Buffs = "2"
+		db.FrameAuraCVars.Debuffs = "1"
+		partyAuras:Refresh()
+		ResetCVars()
+
+		Fire("VARIABLES_LOADED")
+
+		local hidden = LastWrite("raidFramesDisplayBuffs")
+		local recorded = Held().Buffs
+		local legacyBuffs = db.FrameAuraCVars.Buffs
+		local handed = LastWrite("raidFramesDisplayDebuffs")
+		local cleared = Held().Debuffs
+		local legacyDebuffs = db.FrameAuraCVars.Debuffs
+
+		options.Buffs.Enabled = false
+		partyAuras:Refresh()
+		SetHeld(nil)
 		cvars.raidFramesDisplayBuffs = "1"
 		cvars.raidFramesDisplayDebuffs = "1"
+		memberFrame.unit = "party1"
 
-		assert(handed == "1", "the row was left hidden with nothing drawing it, got " .. tostring(handed))
-		assert(untouched == nil, "a row this module never took was handed back, got " .. tostring(untouched))
+		assert(hidden == "0", "the live side is hidden at the load")
+		assert(recorded == "1", "and records the character's value, got " .. tostring(recorded))
+		assert(legacyBuffs == nil, "a legacy value for a row that was showing is dropped")
+		assert(handed == "1", "an off side with a claimed record is handed back")
+		assert(cleared == false, "and its record is cleared")
+		assert(legacyDebuffs == nil, "the legacy key is gone once claimed")
+	end)
+
+	fw.it("does nothing for a character the client cannot name", function()
+		SettleCVars()
+		db.FrameAuraCVars = {}
+
+		local real = _G.UnitGUID
+
+		_G.UnitGUID = function()
+			return nil
+		end
+
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
+		FireUnit("CVAR_UPDATE", "raidFramesDisplayBuffs")
+
+		local writes = #cvarWrites
+		local keys = next(db.FrameAuraCVars)
+
+		_G.UnitGUID = real
+		options.Buffs.Enabled = false
+		partyAuras:Refresh()
+		SetHeld(nil)
+
+		assert(writes == 0, "a row was hidden for a character nothing could be recorded against")
+		assert(keys == nil, "and a record was kept for it")
+	end)
+
+	fw.it("keeps one character's record out of another's release", function()
+		wow.setUnitGUID("player", "Player-A")
+		SettleCVars()
+		memberFrame.unit = nil
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
+
+		assert(Held().Buffs == "1", "the first character took the row")
+
+		wow.setUnitGUID("player", "Player-B")
+		-- The second character hid the row themselves.
+		cvars.raidFramesDisplayBuffs = "0"
+		ResetCVars()
+		options.Buffs.Enabled = false
+		partyAuras:Refresh()
+
+		local owed = db.FrameAuraCVars["Player-A"].Buffs
+		local writes = #cvarWrites
+		local gained = db.FrameAuraCVars["Player-B"]
+
+		memberFrame.unit = "party1"
+		wow.setUnitGUID("player", nil)
+		db.FrameAuraCVars["Player-A"] = nil
+		db.FrameAuraCVars["Player-B"] = nil
+		cvars.raidFramesDisplayBuffs = "1"
+
+		assert(owed == "1", "the first character's record was cleared, got " .. tostring(owed))
+		assert(writes == 0, "a row the second character hid was given back")
+		assert(gained == nil, "and a character that held nothing gained a record by releasing")
 	end)
 
 	fw.it("leaves the cvars alone for a side that was already off at login", function()
@@ -577,7 +681,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		assert(LastWrite("raidFramesDisplayBuffs") == "0", "the buff row is switched off")
 		assert(LastWrite("raidFramesDisplayDebuffs") == nil, "and the debuff row is left alone")
-		assert(db.FrameAuraCVars.Buffs == "1", "the value it found is what is held")
+		assert(Held().Buffs == "1", "the value it found is what is held")
 		-- The frames are reached through the compact-frame walk, so this is also what proves the
 		-- walk found the party frame at all.
 		assert(#env.containersForUnit("party1") == 1, "and the row itself reached the party frame")
@@ -613,9 +717,87 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		-- The tests after this one build on the state a session with this side on leaves behind.
 		cvars.raidFramesDisplayBuffs = "0"
-		db.FrameAuraCVars = nil
+		SetHeld(nil)
 
 		assert(written == 0, "writing what the client holds rebuilds every raid frame for nothing")
+	end)
+
+	fw.it("takes the row again when the client reports one of the two cvars changing", function()
+		SettleCVars()
+		options.Buffs.Enabled = true
+		options.Debuffs.Enabled = true
+		partyAuras:Refresh()
+
+		cvars.raidFramesDisplayBuffs = "1"
+		cvars.raidFramesDisplayDebuffs = "1"
+		Held().Buffs = false
+		ResetCVars()
+		FireUnit("CVAR_UPDATE", "somethingUnrelated")
+
+		assert(#cvarWrites == 0, "a cvar this module does not own is none of its business")
+
+		FireUnit("CVAR_UPDATE", "raidFramesDisplayBuffs")
+
+		assert(LastWrite("raidFramesDisplayBuffs") == "0", "the buff row is hidden again")
+		assert(Held().Buffs == "1", "and the value it had is recorded")
+	end)
+
+	fw.it("takes the row again on a refresh that finds it restored", function()
+		SettleCVars()
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
+
+		cvars.raidFramesDisplayBuffs = "1"
+		ResetCVars()
+		partyAuras:Refresh()
+
+		assert(LastWrite("raidFramesDisplayBuffs") == "0", "a refresh while live re-checks the row")
+	end)
+
+	fw.it("never writes a row that is already hidden when an event arrives", function()
+		SettleCVars()
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
+
+		ResetCVars()
+		env.inCombat = true
+		FireUnit("CVAR_UPDATE", "raidFramesDisplayBuffs")
+		partyAuras:Refresh()
+
+		local queued = env.addon.Framework:HasPendingCombatWork()
+
+		env.inCombat = false
+
+		assert(#cvarWrites == 0, "a write makes the client rebuild the raid frames for nothing")
+		assert(not queued, "and a no-op job was queued behind the fight")
+	end)
+
+	fw.it("listens for the cvars only while a side is live", function()
+		SettleCVars()
+
+		local function Listening()
+			for _, frame in ipairs(acm.frames) do
+				for _, event in ipairs({ "VARIABLES_LOADED", "CVAR_UPDATE" }) do
+					if frame._events and frame._events[event] then
+						return true
+					end
+				end
+			end
+
+			return false
+		end
+
+		assert(not Listening(), "both sides off registers nothing")
+
+		options.Buffs.Enabled = true
+		partyAuras:Refresh()
+
+		assert(Listening(), "a live side listens")
+
+		options.Buffs.Enabled = false
+		partyAuras:Refresh()
+
+		assert(not Listening(), "and stops once none is live")
 	end)
 
 	fw.it("hands Blizzard's row back when a side is switched off", function()
@@ -635,7 +817,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		options.Buffs.Enabled = true
 		partyAuras:Refresh()
 
-		local taken = db.FrameAuraCVars.Buffs
+		local taken = Held().Buffs
 
 		env.inCombat = true
 
@@ -643,14 +825,14 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		partyAuras:Refresh()
 
 		-- What a reload landing here would leave for the next login to hand back.
-		local owed = db.FrameAuraCVars.Buffs
+		local owed = Held().Buffs
 
 		env.inCombat = false
 		Fire("PLAYER_REGEN_ENABLED")
 
-		local settled = db.FrameAuraCVars.Buffs
+		local settled = Held().Buffs
 
-		db.FrameAuraCVars = nil
+		SetHeld(nil)
 		cvars.raidFramesDisplayBuffs = "1"
 
 		assert(taken == "1", "the switch going on records the row as taken, got " .. tostring(taken))
@@ -667,14 +849,14 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		partyAuras:Refresh()
 
 		assert(LastWrite("raidFramesDisplayDebuffs") == nil, "a row already off is not ours to take")
-		assert(db.FrameAuraCVars.Debuffs == false, "and nothing is recorded for it")
+		assert(Held().Debuffs == false, "and nothing is recorded for it")
 
 		options.Enabled.Raid = false
 		Zone("none", true)
 
 		assert(LastWrite("raidFramesDisplayDebuffs") == nil, "the gate going off wrote to a row it never hid")
 		assert(cvars.raidFramesDisplayDebuffs == "0", "so the player's own off stands")
-		assert(db.FrameAuraCVars.Debuffs == false, "and there is still nothing recorded")
+		assert(Held().Debuffs == false, "and there is still nothing recorded")
 
 		Zone("none", false)
 		options.Debuffs.Enabled = false
@@ -691,14 +873,14 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		partyAuras:Refresh()
 
 		assert(LastWrite("raidFramesDisplayDebuffs") == "0", "the row is hidden while it draws")
-		assert(db.FrameAuraCVars.Debuffs == "1", "and the value it had is held")
+		assert(Held().Debuffs == "1", "and the value it had is held")
 
 		options.Enabled.Raid = false
 		Zone("none", true)
 
 		assert(LastWrite("raidFramesDisplayDebuffs") == "1", "the gate going off hands the row back")
 		assert(cvars.raidFramesDisplayDebuffs == "1", "and the client holds it")
-		assert(db.FrameAuraCVars.Debuffs == false, "and nothing is owed any more")
+		assert(Held().Debuffs == false, "and nothing is owed any more")
 	end)
 
 	fw.it("never takes the row over where it starts gated off", function()
@@ -710,7 +892,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		partyAuras:Refresh()
 
 		assert(#cvarWrites == 0, "a gated-off module wrote to Blizzard's rows")
-		assert(db.FrameAuraCVars.Debuffs == false, "and recorded nothing")
+		assert(Held().Debuffs == false, "and recorded nothing")
 	end)
 
 	fw.it("gives back the value it found, not a constant", function()
@@ -720,7 +902,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		options.Debuffs.Enabled = true
 		partyAuras:Refresh()
 
-		assert(db.FrameAuraCVars.Debuffs == "2", "the record holds what the client had")
+		assert(Held().Debuffs == "2", "the record holds what the client had")
 
 		options.Debuffs.Enabled = false
 		partyAuras:Refresh()
@@ -728,7 +910,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		assert(cvars.raidFramesDisplayDebuffs == "2", "the hand-back writes the record, not a literal")
 	end)
 
-	fw.it("leaves a row the player turned on behind its back", function()
+	fw.it("leaves a row the player turned on when the side is switched off", function()
 		SettleCVars()
 
 		options.Debuffs.Enabled = true
@@ -741,7 +923,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		Zone("none", true)
 
 		assert(#cvarWrites == 0, "a row the player already turned on was written to")
-		assert(db.FrameAuraCVars.Debuffs == false, "and the record is cleared")
+		assert(Held().Debuffs == false, "and the record is cleared")
 	end)
 
 	fw.it("collapses an off and on inside one fight to nothing", function()
@@ -764,7 +946,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		assert(#cvarWrites == 0, "the churn inside the fight reached the client")
 		assert(cvars.raidFramesDisplayDebuffs == "0", "the row stays ours")
-		assert(db.FrameAuraCVars.Debuffs == "1", "and the record stays")
+		assert(Held().Debuffs == "1", "and the record stays")
 	end)
 
 	fw.it("releases after the fight", function()
@@ -785,7 +967,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		Fire("PLAYER_REGEN_ENABLED")
 
 		assert(LastWrite("raidFramesDisplayDebuffs") == "1", "the row comes back when the fight ends")
-		assert(db.FrameAuraCVars.Debuffs == false, "and the record is cleared")
+		assert(Held().Debuffs == false, "and the record is cleared")
 	end)
 
 	fw.it("tracks the two sides separately", function()
@@ -825,7 +1007,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		options.Buffs.Enabled = false
 		partyAuras:Refresh()
-		db.FrameAuraCVars = nil
+		SetHeld(nil)
 		cvars.raidFramesDisplayBuffs = "1"
 
 		assert(held == "0", "the hand-back queued behind the switch ran anyway, got " .. tostring(held))
@@ -852,7 +1034,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		local held = cvars.raidFramesDisplayBuffs
 
-		db.FrameAuraCVars = nil
+		SetHeld(nil)
 		cvars.raidFramesDisplayBuffs = "1"
 
 		assert(held == "1", "a side that ends a fight switched off keeps the row, got " .. tostring(held))
@@ -862,7 +1044,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		SettleCVars()
 
 		-- What the last session left: the row hidden, and the record that owes it back.
-		db.FrameAuraCVars = { Buffs = "1", Debuffs = false }
+		SetHeld({ Buffs = "1", Debuffs = false })
 		cvars.raidFramesDisplayBuffs = "0"
 		options.Buffs.Enabled = true
 		partyAuras:Refresh()
@@ -873,20 +1055,20 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 		Zone("none", true)
 
 		assert(LastWrite("raidFramesDisplayBuffs") == "1", "the recorded value comes back")
-		assert(db.FrameAuraCVars.Buffs == false, "and the record is cleared")
+		assert(Held().Buffs == false, "and the record is cleared")
 	end)
 
 	fw.it("hides a row again when a record is held but the client shows it", function()
 		SettleCVars()
 
 		-- A stranded record, an options reset, or another character's cvar leave both drawing.
-		db.FrameAuraCVars = { Buffs = "1", Debuffs = false }
+		SetHeld({ Buffs = "1", Debuffs = false })
 		cvars.raidFramesDisplayBuffs = "1"
 		options.Buffs.Enabled = true
 		partyAuras:Refresh()
 
 		assert(LastWrite("raidFramesDisplayBuffs") == "0", "the row is hidden again")
-		assert(db.FrameAuraCVars.Buffs == "1", "and the value it found is held")
+		assert(Held().Buffs == "1", "and the value it found is held")
 	end)
 
 	fw.it("hands the row back long after a side was switched off and on in one fight", function()
@@ -912,7 +1094,7 @@ fw.describe("Frame Auras - Blizzard's own aura rows", function()
 
 		local handed = LastWrite("raidFramesDisplayBuffs")
 
-		db.FrameAuraCVars = nil
+		SetHeld(nil)
 		cvars.raidFramesDisplayBuffs = "1"
 
 		assert(handed == "1", "the churn inside the fight stranded the hand-back, got " .. tostring(handed))
