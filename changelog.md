@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 5.47.1
 
 - Fixed Blizzard's own party and raid buffs and debuffs showing alongside frame auras after switching characters.
 - Fixed Blizzard's own party and raid buffs and debuffs staying hidden after switching frame auras off, when another character had used them.
+- Fixed portrait icons not filling the portrait when a unit frame addon resizes it, such as Shadowed Unit Frames.
 
 ## 5.47.0
 

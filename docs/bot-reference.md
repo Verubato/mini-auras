@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.47.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.47.1. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -740,7 +740,9 @@ cvar below controls; a player on the standard (non-compact) party frames sees no
 none at all if DandersFrames has replaced the compact frames outright. Switching it on remembers the `raidFramesDisplayBuffs` cvar and sets it to 0;
 switching it off puts the remembered value back. The cvar is only written when the switch actually moves, so a player who
 turned Blizzard's buffs off themselves never gets them handed back. The write waits for combat to
-end, because flipping it makes the client rebuild the raid frames.
+end, because flipping it makes the client rebuild the raid frames. Since 5.47.1 the remembered
+value is kept per character, nothing is written until the character's own settings have loaded,
+and while the switch is on the cvar is set back to 0 whenever something turns it on again.
 
 - Icon size 15-50 (percent of the frame's own height, default 35), max icons 1-9 (default 6),
   icons per row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0).
@@ -1065,6 +1067,10 @@ pet portrait except ElvUI, TPerl, and FlareUI, which cover player, target, and f
 Since 5.46.1 the FlareUI icons follow its portrait as it shows, hides, resizes, or changes
 between ring and square, on FlareUI versions that offer the portrait callback. Older versions
 attach once, when the unit first shows.
+
+Since 5.47.1 the icons resize with the portrait on every provider, so a unit frame addon that
+resizes its portrait after login (Shadowed Unit Frames, for example) no longer leaves them small
+with portrait art showing around them.
 
 Since 5.39.1 the icons and their cooldown swipes are cut with whatever mask the frame already
 clips its portrait with, rather than a round one, which is what a detached Ellesmere UI portrait
@@ -1572,6 +1578,8 @@ puts back the value it found. The write waits for combat to end, because flippin
 client rebuild the raid frames, so a switch thrown mid-fight lands when the fight does. A player who
 had already turned Blizzard's row off themselves never gets it handed back. With Raid or
 Battlegrounds unticked on the Enable in row, Blizzard's rows also return in those groups by design.
+Before 5.47.1 the rows could come back after switching characters until the switch was flipped off
+and on again; update the addon.
 
 **"The frame aura buff row is empty."** Both **Filtered** and **Mine** ship on, so the row starts as
 your own tracked heal-over-times and shields. Turn Filtered off for every buff the other switches
