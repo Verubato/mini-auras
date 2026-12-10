@@ -26,11 +26,6 @@ local function newEllesmereFrame(name, hasMask)
 	local backdrop = acm.NewFrame("Frame", name .. "Backdrop", frame)
 	backdrop:SetSize(60, 60)
 	backdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", 5, -5)
-	-- The mock drops hooks, so keep them to fire a resize by hand.
-	backdrop._hooks = {}
-	function backdrop:HookScript(script, fn)
-		self._hooks[script] = fn
-	end
 	frame.Portrait = { backdrop = backdrop }
 
 	if hasMask then
@@ -145,12 +140,11 @@ fw.describe("Portrait EllesmereUI - icon size", function()
 		end
 	end)
 
-	fw.it("follows the backdrop when it is resized after attaching", function()
-		-- Not square, as the layout pass trims the width on its own.
-		targetBackdrop:SetSize(70, 80)
-		targetBackdrop._hooks.OnSizeChanged(targetBackdrop, 70, 80)
-
+	fw.it("resizes icons when the container frame changes size", function()
 		local target = containerFor("target")
+		target.Frame:SetSize(70, 80)
+		target.Frame._scripts.OnSizeChanged(target.Frame, 70, 80)
+
 		assert(target.Size == 70, "the kick icon follows the short side, got " .. tostring(target.Size))
 		for _, display in ipairs(target.AuraDisplay.Displays) do
 			assert(display.PendingSize == 70, "icon follows the short side, got " .. tostring(display.PendingSize))

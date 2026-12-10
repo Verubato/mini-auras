@@ -122,21 +122,6 @@ local function RegisterUnitUpdate(unit, container)
 	end
 end
 
----@param container IconSlotContainer
----@param width number
----@param height number
----@param inset number
-local function ResizeIcons(container, width, height, inset)
-	if issecretvalue(width) or issecretvalue(height) then return end
-	local size = math.min(width - inset, height - inset)
-	if size <= 0 then return end
-
-	container:SetIconSize(size)
-	for _, auraDisplay in ipairs(container.AuraDisplay.Displays) do
-		auraDisplay:SetIconSize(size)
-	end
-end
-
 ---Brings the icons up on containers attached outside the module's own Apply.
 local function RefreshDisplay()
 	display:EnsureFrames()
@@ -169,6 +154,17 @@ local function StretchSlotsOverPortrait(container, portrait, min, max, mask)
 				slot.Container.Icon:SetTexCoord(min, max, min, max)
 			end
 			slot.Container.Cooldown:SetAllPoints(portrait)
+		end
+	end
+
+	-- A resize lays the slots out again, which would pull the stretched slot back to the centre.
+	local originalLayout = container.Layout
+	container.Layout = function(self)
+		originalLayout(self)
+		for _, slot in ipairs(self.Slots) do
+			if slot.IsUsed then
+				slot.Frame:SetAllPoints(portrait)
+			end
 		end
 	end
 end
@@ -605,11 +601,6 @@ local function AttachEllesmereUIFrame(unit)
 	-- overlay so the CC icon visually fills the same area as the portrait beneath it.
 	StretchSlotsOverPortrait(container, euiPortrait, 0.15, 0.85, euiMask)
 
-	-- EllesmereUI resizes the backdrop after we first read it.
-	euiPortrait:HookScript("OnSizeChanged", function(_, width, height)
-		ResizeIcons(container, width, height, 0)
-	end)
-
 	RegisterUnitUpdate(unit, container)
 	Register(unit, container)
 end
@@ -813,8 +804,8 @@ local function SyncFlareUnit(unit)
 		return changed or wasAttached
 	end
 
-	-- The container follows the portrait's anchors, but icon sizes were fixed when it was built.
-	ResizeIcons(attachment.Container, portrait:GetWidth(), portrait:GetHeight(), mask and 0 or display.PortraitInset)
+	-- The size hook may not fire while a detached container is hidden.
+	display:ResizeIcons(attachment.Container, portrait:GetWidth(), portrait:GetHeight(), mask and 0 or display.PortraitInset)
 
 	if wasAttached then
 		return changed

@@ -235,6 +235,18 @@ function M.NewFrame(frameType, name, parent, template)
 			updaters[#updaters + 1] = frame
 		end
 	end
+	function frame:HookScript(event, fn)
+		local previous = frame._scripts[event]
+		if not previous then
+			frame:SetScript(event, fn)
+			return
+		end
+
+		frame._scripts[event] = function(...)
+			previous(...)
+			fn(...)
+		end
+	end
 	function frame:GetScript(event)
 		return frame._scripts[event]
 	end
@@ -391,7 +403,6 @@ function M.NewFrame(frameType, name, parent, template)
 	end
 	function frame:SetAlpha() end
 	function frame:SetAlphaFromBoolean() end
-	function frame:HookScript() end
 	function frame:RegisterForDrag() end
 	function frame:SetMovable(movable)
 		frame._movable = movable and true or false

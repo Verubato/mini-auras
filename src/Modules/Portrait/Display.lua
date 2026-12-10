@@ -254,6 +254,27 @@ local function CreatePortraitAuraDisplay(kickFrame, unit, texCoord, mask, iconSi
 	return auraDisplay
 end
 
+---The icon edge that fits a rect, or nil while its dimensions are secret.
+---@param width number
+---@param height number
+---@param inset number trimmed off both dimensions
+---@return number?
+local function FitIconSize(width, height, inset)
+	if issecretvalue(width) or issecretvalue(height) then
+		return nil
+	end
+
+	return math.min(width - inset, height - inset)
+end
+
+---The container frame follows the portrait's anchors, so its own size is the icon area.
+---@param frame table
+---@param width number
+---@param height number
+local function OnContainerSizeChanged(frame, width, height)
+	M:ResizeIcons(frame.PortraitContainer, width, height, 0)
+end
+
 function M:GetPortraitMask(unitFrame)
 	-- player
 	if unitFrame.PlayerFrameContainer and unitFrame.PlayerFrameContainer.PlayerPortraitMask then
@@ -372,6 +393,23 @@ function M:RestorePortrait(portrait, snapshot)
 	portrait:SetPoint(snapshot.Point, snapshot.RelativeTo, snapshot.RelativePoint, snapshot.X, snapshot.Y)
 end
 
+---Sizes the kick icon and every aura display to fit a rect.
+---@param container IconSlotContainer
+---@param width number
+---@param height number
+---@param inset number trimmed off both dimensions
+function M:ResizeIcons(container, width, height, inset)
+	local size = FitIconSize(width, height, inset)
+	if not size or size <= 0 or container.Size == size then
+		return
+	end
+
+	container:SetIconSize(size)
+	for _, auraDisplay in ipairs(container.AuraDisplay.Displays) do
+		auraDisplay:SetIconSize(size)
+	end
+end
+
 ---Builds the kick container over a portrait, with the aura display stack underneath it.
 ---Returns nil when the portrait's dimensions are secret, which is the tainted-frame case.
 ---@param portraitLayer table? demoted layer from CreatePortraitLayer. The container goes inside
@@ -416,12 +454,9 @@ function M:CreateContainer(unitFrame, portrait, unit, texCoord, mask, portraitLa
 
 	-- A tainted frame reports secret dimensions, which turns up with ElvUI when its own portraits
 	-- are switched off.
-	local w = portrait:GetWidth()
-	local h = portrait:GetHeight()
-	if issecretvalue(w) or issecretvalue(h) then return nil end
-
 	local inset = (portraitLayer or flush) and 0 or M.PortraitInset
-	local size = math.min(w - inset, h - inset)
+	local size = FitIconSize(portrait:GetWidth(), portrait:GetHeight(), inset)
+	if not size then return nil end
 	if size <= 0 then size = 32 end
 
 	container:SetIconSize(size)
@@ -437,6 +472,10 @@ function M:CreateContainer(unitFrame, portrait, unit, texCoord, mask, portraitLa
 
 		container.AuraDisplay = CreatePortraitAuraDisplay(container.Frame, unit, texCoord, mask, size)
 		container.AuraUnit = unit
+
+		-- Portraits are often textures with no scripts, so the resize is read off our own frame.
+		container.Frame.PortraitContainer = container
+		container.Frame:HookScript("OnSizeChanged", OnContainerSizeChanged)
 	end
 
 	return container

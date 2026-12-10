@@ -134,3 +134,52 @@ fw.describe("Portrait FlareUI - ring mask", function()
 		assert(#env.notifications == 0, "unexpected warnings: " .. table.concat(env.notifications, "; "))
 	end)
 end)
+
+fw.describe("Portrait FlareUI - container resize", function()
+	local focus
+
+	local function resizeTo(width, height)
+		focus.Frame:SetSize(width, height)
+		focus.Frame._scripts.OnSizeChanged(focus.Frame, width, height)
+	end
+
+	fw.it("starts at the portrait less the inset", function()
+		focus = assert(containerFor("focus"), "no container for focus")
+		assert(focus.Size == 46, "icon starts at 46, got " .. tostring(focus.Size))
+	end)
+
+	fw.it("resizes the kick icon and every aura display to the container's short side", function()
+		resizeTo(56, 66)
+
+		assert(focus.Size == 56, "kick icon follows the short side, got " .. tostring(focus.Size))
+		for _, display in ipairs(focus.AuraDisplay.Displays) do
+			assert(display.PendingSize == 56, "aura icon follows the short side, got " .. tostring(display.PendingSize))
+		end
+	end)
+
+	fw.it("does no work when the size has not changed", function()
+		local calls = 0
+		local display = focus.AuraDisplay.Displays[1]
+		local setIconSize = display.SetIconSize
+		display.SetIconSize = function(...)
+			calls = calls + 1
+			return setIconSize(...)
+		end
+
+		resizeTo(56, 66)
+		display.SetIconSize = setIconSize
+
+		assert(calls == 0, "an unchanged size reached the display " .. calls .. " times")
+	end)
+
+	fw.it("keeps a used kick slot stretched over the portrait after a resize", function()
+		focus:SetSlot(1, { Texture = "tex:kick", DurationObject = {}, Alpha = true })
+		resizeTo(40, 40)
+
+		-- The mock appends a point where the client replaces them all, so the last one decides.
+		local points = focus.Slots[1].Frame._points
+		local last = points[#points]
+		assert(last.point == "ALL" and last.relativeTo == focusPortrait,
+			"the slot frame was re-centred instead of covering the portrait")
+	end)
+end)
