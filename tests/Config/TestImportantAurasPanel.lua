@@ -126,6 +126,10 @@ fw.describe("Important Auras page - the spell picker", function()
 
 		addon.Config:EnsureWindow()
 
+		local custom = SidebarButton(addon, "Custom")
+
+		custom:GetScript("OnClick")(custom)
+
 		local box = Picker(addon)
 
 		fw.not_nil(box, "the spells tab offers the picker")
@@ -196,7 +200,25 @@ fw.describe("Important Auras page - spells this client does not have", function(
 		assert(#SwitchesFor(addon, keptLabel) > 0, "another defensive spell still shows")
 	end)
 
-	fw.it("drops a class none of whose spells exist", function()
+	fw.it("drops a class the client does not have", function()
+		local addon = Load()
+		local realList = _G.LocalizedClassList
+
+		_G.LocalizedClassList = function()
+			local list = realList()
+			list.EVOKER = nil
+
+			return list
+		end
+
+		addon.Config:EnsureWindow()
+		_G.LocalizedClassList = realList
+
+		fw.is_nil(SidebarButton(addon, "Evoker"), "this client has no evoker")
+		assert(SidebarButton(addon, "Druid"), "a class the client has still has its section")
+	end)
+
+	fw.it("keeps a class whose spells do not exist, so it can still take an added spell", function()
 		local addon = Load()
 		local categoryIds = addon.Core.AuraCategoryIds
 
@@ -207,8 +229,7 @@ fw.describe("Important Auras page - spells this client does not have", function(
 		addon.Config:EnsureWindow()
 		_G.C_Spell.DoesSpellExist = nil
 
-		fw.is_nil(SidebarButton(addon, "Evoker"), "no evoker spell exists on this client")
-		assert(SidebarButton(addon, "Druid"), "a class with existing spells still has its section")
+		assert(SidebarButton(addon, "Evoker"), "the client has the class, so it has a page")
 	end)
 end)
 
@@ -246,5 +267,177 @@ fw.describe("Important Auras page - the countdown numbers", function()
 		Click(switches[1])
 
 		fw.eq(OffCount(), 2, "the two switches write an instance each")
+	end)
+end)
+
+---Whether a switch for the spell sits on the page that is open.
+---@param addon table
+---@param spellId number
+---@return boolean
+local function ListedOnOpenPage(addon, spellId)
+	local label = addon.Config.PanelHelpers:SpellLabel(C_Spell.GetSpellName(spellId), spellId, 24)
+
+	for _, chk in ipairs(SwitchesFor(addon, label)) do
+		if chk:GetParent():IsShown() then
+			return true
+		end
+	end
+
+	return false
+end
+
+---@param addon table
+---@param text string
+local function OpenPage(addon, text)
+	local button = SidebarButton(addon, text)
+
+	fw.not_nil(button, "the " .. text .. " page exists")
+	button:GetScript("OnClick")(button)
+end
+
+---@param addon table
+---@param spellId number
+local function AddSpell(addon, spellId)
+	local box = Picker(addon)
+
+	Type(box, tostring(spellId))
+	box:GetScript("OnEnterPressed")(box)
+end
+
+---Records the remove buttons the page builds, so a test can press the one on the open page.
+---@param addon table
+---@return table[] built
+local function CaptureRemoveButtons(addon)
+	local built = {}
+	local helpers = addon.Config.PanelHelpers
+	local create = helpers.CreateRemoveButton
+
+	helpers.CreateRemoveButton = function(self, parent, onClick)
+		built[#built + 1] = { Parent = parent, OnClick = onClick }
+
+		return create(self, parent, onClick)
+	end
+
+	return built
+end
+
+fw.describe("Important Auras page - custom spells on a class page", function()
+	fw.it("files a spell added on the Paladin page under Paladin and not Custom", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Paladin")
+		AddSpell(addon, UNKNOWN_SPELL)
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], "PALADIN", "the class token is the value")
+		assert(ListedOnOpenPage(addon, UNKNOWN_SPELL), "it is listed on the Paladin page")
+
+		OpenPage(addon, "Custom")
+		assert(not ListedOnOpenPage(addon, UNKNOWN_SPELL), "and not on the Custom page")
+	end)
+
+	fw.it("adds from the Custom page as a plain custom spell", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Custom")
+		AddSpell(addon, UNKNOWN_SPELL)
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], true, "Custom keeps the plain value")
+	end)
+
+	fw.it("leaves an existing entry in Custom", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+
+		overrides.Custom[UNKNOWN_SPELL] = true
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Custom")
+		assert(ListedOnOpenPage(addon, UNKNOWN_SPELL), "a true entry is a Custom entry")
+
+		OpenPage(addon, "Paladin")
+		assert(not ListedOnOpenPage(addon, UNKNOWN_SPELL), "and not a Paladin one")
+	end)
+
+	fw.it("moves an entry by typing its id on another page, in both directions", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+
+		overrides.Custom[UNKNOWN_SPELL] = true
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Mage")
+		AddSpell(addon, UNKNOWN_SPELL)
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], "MAGE", "Custom to Mage")
+
+		OpenPage(addon, "Priest")
+		AddSpell(addon, UNKNOWN_SPELL)
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], "PRIEST", "Mage to Priest")
+
+		OpenPage(addon, "Custom")
+		AddSpell(addon, UNKNOWN_SPELL)
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], true, "and back to Custom")
+	end)
+
+	fw.it("removes a tagged entry from its class page", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+		local built = CaptureRemoveButtons(addon)
+
+		overrides.Custom[UNKNOWN_SPELL] = "PALADIN"
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Paladin")
+
+		local shown
+		for _, entry in ipairs(built) do
+			if entry.Parent:IsShown() then
+				shown = entry
+			end
+		end
+
+		fw.not_nil(shown, "the Paladin row carries a remove button")
+		shown.OnClick()
+
+		fw.eq(overrides.Custom[UNKNOWN_SPELL], nil, "the entry is gone")
+		assert(not ListedOnOpenPage(addon, UNKNOWN_SPELL), "and so is its row")
+	end)
+
+	fw.it("lists an unknown token under Custom", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+
+		overrides.Custom[UNKNOWN_SPELL] = "NOTACLASS"
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Custom")
+
+		assert(ListedOnOpenPage(addon, UNKNOWN_SPELL), "it falls back to Custom instead of vanishing")
+	end)
+
+	fw.it("does not add an unflagged curated spell to Custom", function()
+		local addon = Load()
+		local overrides = addon.Framework:GetSavedVars().Modules.ImportantAuras.Spells
+		local lowest
+
+		for spellId in pairs(addon.Core.AuraCategoryIds.Unflagged) do
+			if not lowest or spellId < lowest then
+				lowest = spellId
+			end
+		end
+
+		fw.not_nil(lowest, "the fixture needs an unflagged spell")
+
+		addon.Config:EnsureWindow()
+		OpenPage(addon, "Paladin")
+		AddSpell(addon, lowest)
+
+		fw.eq(overrides.Custom[lowest], nil, "the curated list already owns it")
 	end)
 end)

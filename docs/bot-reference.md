@@ -708,9 +708,12 @@ takes the Important colour.
 **Spells sub-tab.** "Specify which spells are shown on raid frames." A sidebar of
 sections: one per class, then General (classless spells such as PvP gem effects), then
 Custom. Each spell is a checkbox with its icon and ID. Some curated spells ship switched off
-and are an explicit opt-in. Custom spells are added in the Custom section via the "Add a spell"
-picker, which suggests up to eight matches as you type a name and still takes a whole id nothing
-matched. They are removed with the cross button. Only differences from the curated list are saved,
+and are an explicit opt-in. Custom spells are added with the "Add a spell"
+picker, which sits on every page except General. It suggests up to eight matches as you type a name
+and still takes a whole id nothing matched. An id added on a class page is listed on that page, and
+one added on Custom is listed under Custom. Typing the id again on another page moves it. Every
+class the client has gets a page, even with no curated spells. A custom spell has a cross button on
+its row, on whichever page it is listed, and that removes it. Only differences from the curated list are saved,
 so an updated curated list still reaches existing profiles.
 
 ---
@@ -1603,7 +1606,7 @@ or None.
 
 **"A spell shows on nameplates or portraits but not on group frames."** Expected. Nameplates
 and portraits show whatever the game flags; group frames can only show spells on their
-curated list. Add the spell ID in Important Auras > Spells > Custom.
+curated list. Add the spell ID in Important Auras > Spells, on the class page or under Custom.
 
 **"Alerts don't show anything."** Alerts are read from enemy nameplates, so enemy nameplates
 must be enabled in the game. Check Show icons, Show Defensives and Show Important, and the

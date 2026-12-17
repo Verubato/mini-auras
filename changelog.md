@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added an add box to every class page of the important auras spell list, so a custom spell can be filed under its class instead of Custom. Typing an id again on another page moves it. Every class the client has now has a page, even with no curated spells.
 - Fixed frame aura buff and debuff icons keeping their old size when the raid frames are resized, such as after switching Edit Mode layouts.
 
 ## 5.47.1

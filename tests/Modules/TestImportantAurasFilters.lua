@@ -165,6 +165,17 @@ fw.describe("ImportantAuras - the tracked spell ids", function()
 		assert(not GroupIds(DEFENSIVE_GROUP_KEY)[custom], "and not as a defensive")
 	end)
 
+	fw.it("tracks a hand-added spell filed under a class like an untagged one", function()
+		local custom = 999902
+
+		spells.Custom[custom] = "PALADIN"
+
+		assert(GroupIds(IMPORTANT_GROUP_KEY)[custom], "tracked as important")
+		assert(spells.Custom[custom] == "PALADIN", "and the class tag is left as the user set it")
+
+		spells.Custom[custom] = nil
+	end)
+
 	fw.it("re-publishes nothing while the tracked set is unchanged", function()
 		-- Every push marks the container for a hide/show bounce and a full engine re-parse, and
 		-- this path runs for every entry on every roster refresh.

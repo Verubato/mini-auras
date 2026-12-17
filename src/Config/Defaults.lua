@@ -594,7 +594,8 @@ local dbDefaults = {
 			Spells = {
 				-- [spellId] = true, curated entries the user switched off.
 				Disabled = {},
-				-- [spellId] = true, ids the user added by hand.
+				-- [spellId] = true or a class token, ids the user added by hand. A token files the id
+				-- on that class page, and true files it under Custom.
 				Custom = {},
 				-- [spellId] = true, spells from AuraCategoryIds.DefaultOff the user switched on.
 				Enabled = {},

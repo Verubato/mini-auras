@@ -123,6 +123,21 @@ fw.describe("ProfileManager - switching", function()
 		profileManager:DeleteProfile("Spells")
 	end)
 
+	fw.it("keeps the class a custom spell is filed under across a switch", function()
+		db.Modules.ImportantAuras.Spells.Custom[123457] = "PALADIN"
+
+		profileManager:CreateProfile("Tagged", nil)
+		profileManager:SwitchProfile("Tagged")
+		db.Modules.ImportantAuras.Spells.Custom[123457] = nil
+
+		profileManager:SwitchProfile("Default")
+		assert(db.Modules.ImportantAuras.Spells.Custom[123457] == "PALADIN",
+			"the class tag came back with its own profile")
+
+		db.Modules.ImportantAuras.Spells.Custom[123457] = nil
+		profileManager:DeleteProfile("Tagged")
+	end)
+
 	fw.it("round-trips values and preserves nested table identities", function()
 		-- Snapshot current state into a second profile, then diverge the live db.
 		profileManager:CreateProfile("Alt", nil)

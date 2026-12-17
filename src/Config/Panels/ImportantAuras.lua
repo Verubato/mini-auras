@@ -355,6 +355,9 @@ local function SpellGroups()
 	local classNames = LocalizedClassList() or {}
 	local buckets = {}
 
+	-- Ids filed from the curated lists, so one id never lists twice on a page.
+	local tracked = {}
+
 	local function Bucket(key, spellId)
 		buckets[key] = buckets[key] or {}
 		table.insert(buckets[key], spellId)
@@ -369,15 +372,22 @@ local function SpellGroups()
 	for _, source in ipairs(sources) do
 		for spellId in pairs(source) do
 			if wowEx:SpellExists(spellId) then
-				Bucket(auraCategoryIds.Classes[spellId] or GENERAL_GROUP_KEY, spellId)
+				local key = auraCategoryIds.Classes[spellId] or GENERAL_GROUP_KEY
+
+				tracked[key] = tracked[key] or {}
+				tracked[key][spellId] = true
+				Bucket(key, spellId)
 			end
 		end
 	end
 
-	-- Always its own section, even for an id the data knows: this is where the user put it, so
-	-- it is where they will look to take it back out.
-	for spellId in pairs(overrides.Custom) do
-		Bucket(CUSTOM_GROUP_KEY, spellId)
+	-- An unknown token falls back to Custom so the entry never vanishes.
+	for spellId, tag in pairs(overrides.Custom) do
+		local key = (type(tag) == "string" and classNames[tag] ~= nil) and tag or CUSTOM_GROUP_KEY
+
+		if not (tracked[key] and tracked[key][spellId]) then
+			Bucket(key, spellId)
+		end
 	end
 
 	local groups = {}
@@ -397,7 +407,8 @@ local function SpellGroups()
 	end
 
 	for _, classToken in ipairs(CLASS_ORDER) do
-		AddGroup(classToken, classNames[classToken] or classToken)
+		-- Every class the client has, so each has a page to add a spell to.
+		AddGroup(classToken, classNames[classToken] or classToken, classNames[classToken] ~= nil)
 	end
 
 	AddGroup(GENERAL_GROUP_KEY, L["General"])
@@ -426,6 +437,7 @@ local function BuildSpells(parent)
 	intro:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 
 	local Populate
+	local selectedKey
 
 	local addLabel = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	addLabel:SetText(L["Add a spell"])
@@ -438,8 +450,15 @@ local function BuildSpells(parent)
 			-- Re-tracking a curated spell is a removal from Disabled rather than an addition to
 			-- Custom, so a regenerated curated list still governs it.
 			overrides.Disabled[spellId] = nil
-			if not auraCategoryIds.Defensive[spellId] and not auraCategoryIds.Important[spellId] then
-				overrides.Custom[spellId] = true
+			if not auraCategoryIds.Defensive[spellId]
+				and not auraCategoryIds.Important[spellId]
+				and not auraCategoryIds.Unflagged[spellId] then
+				-- A class token files it on that class's page, and typing the id again on
+				-- another page overwrites the token, which moves it.
+				local onClassPage = selectedKey ~= nil
+					and selectedKey ~= CUSTOM_GROUP_KEY
+					and selectedKey ~= GENERAL_GROUP_KEY
+				overrides.Custom[spellId] = onClassPage and selectedKey or true
 			end
 
 			config:Apply(moduleName.ImportantAuras)
@@ -479,10 +498,26 @@ local function BuildSpells(parent)
 	sidebar:SetWidth(sidebarWidth)
 
 	local panels, buttons = {}, {}
-	local selectedKey
 
 	local function Select(key)
 		selectedKey = key
+
+		-- General holds curated classless spells and Custom is the general list, so only
+		-- General has no box.
+		local hasBox = key ~= GENERAL_GROUP_KEY and panels[key] ~= nil
+		addLabel:SetShown(hasBox)
+		addBox:SetShown(hasBox)
+
+		if hasBox then
+			addLabel:SetParent(panels[key])
+			addBox:SetParent(panels[key])
+			addLabel:ClearAllPoints()
+			addBox:ClearAllPoints()
+			-- The box carries the extra 6 because its field border is drawn that far outside its
+			-- own left edge.
+			addLabel:SetPoint("TOPLEFT", panels[key], "TOPLEFT", 6, 0)
+			addBox:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 6, -4)
+		end
 
 		for panelKey, panel in pairs(panels) do
 			panel:SetShown(panelKey == key)
@@ -517,17 +552,7 @@ local function BuildSpells(parent)
 
 			local rowY = 0
 
-			if group.Key == CUSTOM_GROUP_KEY then
-				-- Reparented rather than rebuilt, so the one box follows the section it belongs to.
-				addLabel:SetParent(panel)
-				addBox:SetParent(panel)
-				addLabel:ClearAllPoints()
-				addBox:ClearAllPoints()
-				-- Lined up with the spell icons that start each row below. The box carries the
-				-- extra 6 because its field border is drawn that far outside its own left edge,
-				-- so this puts the border on the same line as the icons rather than the box.
-				addLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, 0)
-				addBox:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 6, -4)
+			if group.Key ~= GENERAL_GROUP_KEY then
 				rowY = -(rowHeight + 26)
 			end
 
@@ -569,7 +594,7 @@ local function BuildSpells(parent)
 					iconButton:SetPoint("RIGHT", chk, "LEFT", -2, 0)
 				end
 
-				if group.Key == CUSTOM_GROUP_KEY then
+				if overrides.Custom[spellId] then
 					-- An icon rather than a labelled button: a word of text costs more width than
 					-- the spell name it sits beside.
 					local remove = helpers:CreateRemoveButton(panel, function()
