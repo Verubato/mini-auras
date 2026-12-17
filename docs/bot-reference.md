@@ -813,17 +813,29 @@ The Under 1min switch is about the row rather than a category of it, so a stun t
 a minute is dropped exactly as a debuff would be. The boss and role partition at the head of the
 row always narrows it, whatever that switch is set to.
 
-**Missing Buff sub-tab.** Marks a party or raid frame whose member is missing the group buff your
+**Missing Buff sub-tab.** Marks a party or raid frame whose member is missing a group buff your
 class brings (Mark of the Wild, Blessing of the Bronze, Arcane Intellect, Power Word: Fortitude,
-Skyfury, and Battle Shout). The mark is the buff's own icon, drained of colour, shipping in the
+Skyfury, and Battle Shout). The mark is the buff's own icon, drained of colour unless Desaturate is off, shipping in the
 frame's top right corner. Unlike the two rows above it, this also reaches the standard party
 frames, since it adds a mark rather than replacing anything. A class that brings no group buff
 sees a line saying so and nothing to configure.
 
+On WoW Forever the list differs. Shamans and evokers have no buff there. A paladin is marked when a
+member has none of Blessing of Kings, Wisdom, or Might, counting the Greater versions and every
+rank, and a priest is marked for Power Word: Fortitude and Divine Spirit (with Prayer of Spirit)
+separately. Only buffs the character has learned are marked. A class with two missing buffs draws
+two icons side by side from the anchor, growing inward from a corner and staying centred on a
+centre anchor. The client reports every one of these auras as secret in combat, encounters, and
+PvP matches, so the marks hide there and come back when the restriction lifts.
+
 - **Instances only** (on) - only marks a frame inside an instance, where a missing group buff costs
   something.
+- **Desaturate** (on) - drains the colour from the missing buff icons. Off draws them in full
+  colour. A profile without the setting stays grey.
+- **Glow icons** (off) - a glow around every missing buff icon, in the global glow style chosen on
+  the Miscellaneous page.
 - Icon size 15-50 (percent of the frame's height, default 35), plus the same Anchor and Offset X/Y
-  controls the two rows carry. No Grow: one mark per frame has nothing to run in.
+  controls the two rows carry. No Grow setting: marks drawn side by side pack inward from a corner anchor and stay centred on a centre anchor.
 
 The held-back target and focus part has icon size 12-40 px (default 22), max icons 1-12 (default
 6), icons per row 1-12 (default 6), and font scale 0.5-2.0 (default 1.0).

@@ -4,6 +4,7 @@
 local fw = require("Framework")
 local harness = require("AddonHarness")
 local WowMock = require("WowMock")
+local wow = require("WowApi")
 
 -- Two curated ids from the shipped list: one the row reads under the client's name, one the
 -- addon renames because the client calls it the same thing as the spell it copies.
@@ -197,6 +198,42 @@ fw.describe("Frame Auras page - moving a row off the corner it ships in", functi
 				"and a grow direction")
 			fw.eq(#OffsetSlidersOnTabWith(addon, tabLabel), 2, "and both offsets")
 		end
+	end)
+
+	fw.it("gives the missing buff mark a glow switch that writes its own setting", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local glow = SwitchOnTabWith(addon, addon.L["Glow icons"], addon.L["Instances only"])
+
+		fw.not_nil(glow, "the missing buff tab offers the glow switch")
+
+		local classBuff = addon.Framework:GetSavedVars().Modules.FrameAuras.ClassBuff
+
+		fw.eq(classBuff.Glow, false, "it ships off")
+
+		glow:GetScript("OnClick")(glow)
+
+		fw.eq(classBuff.Glow, true, "the switch writes the mark's own setting")
+	end)
+
+	fw.it("gives the missing buff mark a grey switch that writes its own setting", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local grey = SwitchOnTabWith(addon, addon.L["Desaturate"], addon.L["Instances only"])
+
+		fw.not_nil(grey, "the missing buff tab offers the grey switch")
+
+		local classBuff = addon.Framework:GetSavedVars().Modules.FrameAuras.ClassBuff
+
+		fw.eq(classBuff.Desaturate, true, "it ships on")
+
+		grey:GetScript("OnClick")(grey)
+
+		fw.eq(classBuff.Desaturate, false, "the switch writes the mark's own setting")
 	end)
 
 	fw.it("gives the missing buff mark everything but a grow", function()
@@ -911,5 +948,92 @@ fw.describe("Frame Auras page - the dispellable by me and by raid switches", fun
 
 		assert(options.ShortOnly == false, "and the switch turns it off")
 		assert(options.DispellableByMe == true, "without touching a switch it isn't paired with")
+	end)
+end)
+
+---The class buffs a client of one build ships, as ClassBuffs.lua builds them on load.
+---@param addon table
+---@param buildNumber number
+---@return table
+local function ClassBuffsOn(addon, buildNumber)
+	local target = { Core = {}, Utils = { WoWEx = addon.Utils.WoWEx } }
+
+	wow.setBuildNumber(buildNumber)
+
+	local ok, err = pcall(assert(loadfile("src/Core/Auras/ClassBuffs.lua")), "MiniAuras", target)
+
+	wow.setBuildNumber(120100)
+	assert(ok, err)
+
+	return target.Core.ClassBuffs
+end
+
+---Whether any line of text on the missing buff tab contains a fragment.
+---@param addon table
+---@param fragment string
+---@return boolean
+local function PageSays(addon, fragment)
+	local page = addon.Config.TabController:GetContent("FrameAuras")
+
+	for _, frame in ipairs(WowMock.Frames) do
+		if Inside(frame, page) then
+			for index = 1, frame:GetNumRegions() do
+				local region = select(index, frame:GetRegions())
+
+				if region.GetText and (region:GetText() or ""):find(fragment, 1, true) then
+					return true
+				end
+			end
+		end
+	end
+
+	return false
+end
+
+---Builds the page as a player of one class on the 1.x client.
+---@param class string
+---@return table addon
+local function LoadForever(class)
+	local addon = Load()
+	local live = addon.Core.ClassBuffs
+	local forever = ClassBuffsOn(addon, 16001)
+	local realUnitClass = _G.UnitClass
+
+	for token in pairs(live) do
+		live[token] = nil
+	end
+
+	for token, list in pairs(forever) do
+		live[token] = list
+	end
+
+	_G.UnitClass = function()
+		return class, class
+	end
+
+	local ok, err = pcall(function()
+		addon.Config:EnsureWindow()
+	end)
+
+	_G.UnitClass = realUnitClass
+	assert(ok, err)
+
+	return addon
+end
+
+fw.describe("Frame Auras page - the missing buff blurb", function()
+	fw.it("names every buff a priest can be missing on the 1.x client", function()
+		local addon = LoadForever("PRIEST")
+
+		assert(PageSays(addon, "missing Spell 21562, Spell 14752"), "Fortitude and Spirit are both named")
+		assert(not PageSays(addon, "has none of"), "and neither is an any-of buff")
+	end)
+
+	fw.it("says a paladin is marked when a member has none of the three blessings", function()
+		local addon = LoadForever("PALADIN")
+
+		assert(PageSays(addon, "has none of Spell 20217, Spell 19742, Spell 19740"),
+			"Kings, Wisdom, and Might are named")
+		assert(not PageSays(addon, "brings no group buff"), "so the page does not claim there is nothing")
 	end)
 end)

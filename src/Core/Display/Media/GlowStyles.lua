@@ -60,6 +60,13 @@ M.Specs = {
 
 M.DefaultName = "Slot Glow"
 
+---The catalog name for a saved db.GlowType, falling back to the default for a style that is gone.
+---@param saved string?
+---@return string
+function M:ResolveName(saved)
+	return (saved and M.Specs[saved]) and saved or M.DefaultName
+end
+
 ---Builds an unskinned glow overlay: a child frame carrying an OVERLAY texture. Skin it with
 ---ApplySpec; the caller owns positioning and visibility.
 ---@param parent table

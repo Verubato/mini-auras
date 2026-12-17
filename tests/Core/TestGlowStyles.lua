@@ -57,6 +57,13 @@ local function ReadPanel()
 end
 
 fw.describe("GlowStyles", function()
+	fw.it("resolves a saved style the catalog no longer has to the default", function()
+		fw.eq(glowStyles:ResolveName("Static Pixel Border"), "Static Pixel Border", "a known style stays")
+		fw.eq(glowStyles:ResolveName("Proc Glow"), glowStyles.DefaultName, "a dropped style falls back")
+		fw.eq(glowStyles:ResolveName(nil), glowStyles.DefaultName, "so does no saved style")
+		fw.eq(glowStyles.DefaultName, "Slot Glow", "to Slot Glow")
+	end)
+
 	fw.it("gives every style exactly one asset and a padding share", function()
 		for name, spec in pairs(glowStyles.Specs) do
 			local hasBoth = spec.Texture and spec.Atlas

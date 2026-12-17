@@ -801,26 +801,50 @@ local function BuildDebuffs(content, options)
 	PlacementRow(content, options, leadScale.Slider, true)
 end
 
----The name of the buff the player brings, for a page that can then say which one it means.
----@return string?
-local function PlayerBuffName()
+---What the player's class brings, as names the page can quote. A buff cleared by any one of several
+---spells names each of them, and the rest name themselves.
+---@return string[] missing Buffs a member can be missing.
+---@return string[] none Spells of which a member needs at least one.
+local function PlayerBuffNames()
 	local _, class = UnitClass("player")
-	local buff = class and classBuffs[class]
+	local missing, none = {}, {}
 
-	return buff and C_Spell.GetSpellName(buff.Icon) or nil
+	for _, buff in ipairs(class and classBuffs[class] or {}) do
+		if buff.Alternatives then
+			for _, spellId in ipairs(buff.Alternatives) do
+				none[#none + 1] = C_Spell.GetSpellName(spellId)
+			end
+		else
+			missing[#missing + 1] = C_Spell.GetSpellName(buff.Icon)
+		end
+	end
+
+	return missing, none
 end
 
 ---@param content table
 ---@param options FrameAurasClassBuffOptions
 local function BuildClassBuff(content, options)
-	local name = PlayerBuffName()
+	local missing, none = PlayerBuffNames()
+	local lines = {}
+
+	if #missing > 0 then
+		lines[#lines + 1] = L["Marks a party or raid frame whose member is missing %s."]
+			:format(table.concat(missing, ", "))
+	end
+
+	if #none > 0 then
+		lines[#lines + 1] = L["Marks a party or raid frame whose member has none of %s."]
+			:format(table.concat(none, ", "))
+	end
+
+	if #lines == 0 then
+		lines[1] = L["Your class brings no group buff, so there is nothing for this to mark."]
+	end
 
 	local blurb = mini:TextBlock({
 		Parent = content,
-		Lines = {
-			name and L["Marks a party or raid frame whose member is missing %s."]:format(name)
-				or L["Your class brings no group buff, so there is nothing for this to mark."],
-		},
+		Lines = lines,
 	})
 
 	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
@@ -830,12 +854,22 @@ local function BuildClassBuff(content, options)
 		{
 			Key = "Enabled",
 			Label = L["Enable"],
-			Tooltip = L["Puts the buff's own icon on the frame, drained of colour, while the member is without it."],
+			Tooltip = L["Puts the buff's own icon on the frame while the member is without it."],
 		},
 		{
 			Key = "InstancesOnly",
 			Label = L["Instances only"],
 			Tooltip = L["Only marks a frame inside an instance, where a missing group buff costs something."],
+		},
+		{
+			Key = "Glow",
+			Label = L["Glow icons"],
+			Tooltip = L["Show a glow around the icons."],
+		},
+		{
+			Key = "Desaturate",
+			Label = L["Desaturate"],
+			Tooltip = L["Drains the colour from the missing buff icons."],
 		},
 	}, blurb)
 

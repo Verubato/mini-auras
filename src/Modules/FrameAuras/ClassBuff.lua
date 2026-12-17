@@ -4,6 +4,7 @@ local mini = addon.Framework
 local wowEx = addon.Utils.WoWEx
 local eventGate = addon.Core.EventGate
 local frames = addon.Core.Frames
+local glowStyles = addon.Core.GlowStyles
 local pixels = addon.Core.Pixels
 local classBuffs = addon.Core.ClassBuffs
 local readableAuraIds = addon.Core.ReadableAuraIds
@@ -11,13 +12,29 @@ local spellRanks = addon.Core.SpellRanks
 local moduleUtil = addon.Utils.ModuleUtil
 local moduleName = addon.Utils.ModuleName
 
--- Marks a party or raid frame whose member is missing the group buff the player's class brings.
--- The mark is the buff's own icon drained of colour, so it reads as absent.
+-- Marks a party or raid frame whose member is missing a group buff the player's class brings.
+-- Each mark is the buff's own icon, drained of colour unless the player asks for full colour.
 
 local FALLBACK_ICON_SIZE = 30
 -- Trims the silver frame baked into the spell art, so the icon reaches the mark's own edge.
 local ICON_CROP = 0.08
 local DEFAULT_SIZE_PERCENT = 35
+-- Pixels between two marks drawn side by side.
+local MARK_GAP = 2
+-- Only the 1.x client needs these. It may not have the restriction event, and registering an unknown
+-- event throws, so each is registered on its own where a refusal is survivable.
+local CLASSIC_EVENTS = {
+	"SPELLS_CHANGED",
+	"ADDON_RESTRICTION_STATE_CHANGED",
+	"PLAYER_REGEN_DISABLED",
+	"PLAYER_REGEN_ENABLED",
+}
+-- Fire as auras turn secret or readable, and the answers only settle once the event has been handled.
+local DEFERRED_EVENTS = {
+	ADDON_RESTRICTION_STATE_CHANGED = true,
+	PLAYER_REGEN_DISABLED = true,
+	PLAYER_REGEN_ENABLED = true,
+}
 -- Where the mark sits when a profile has never held a placement of its own. Top right is the
 -- corner Blizzard leaves free on a compact frame.
 local DEFAULT_ANCHOR = "TOPRIGHT"
@@ -46,16 +63,15 @@ addon.Modules.FrameAuras.ClassBuff = M
 
 local active = false
 local testModeActive = false
--- The buff the player brings, or nil for a class that brings none.
-local playerBuff
--- Worked out with the buff so UNIT_AURA reads a set that is already built.
-local playerAuras
--- Refilled with the player's buff on a client whose spells come in ranks.
-local playerAurasScratch = {}
--- Whether every id playerBuff can land as stays readable while auras are secret. Worked out with
--- the buff, since HasBuff reads it on the UNIT_AURA path.
-local playerBuffReadable
--- Compact frame -> its mark. Frames are created once and reused, so there is nothing to clear.
+-- The buffs the player's class brings, in the order they are drawn. Each entry carries its buff,
+-- the aura ids it can land as, and whether those are readable and the player can cast it. All of
+-- it is worked out up front, since HasBuff reads it on the UNIT_AURA path.
+---@type table[]
+local playerBuffs = {}
+-- The entries still missing on the frame being drawn, refilled for each frame.
+local missingScratch = {}
+-- Compact frame -> its holder, which carries one mark per buff. Frames are created once and
+-- reused, so there is nothing to clear.
 local marks = {}
 -- Unit token -> the frames showing it, so UNIT_AURA does not walk forty frames to find one. The
 -- main tank and assist frames can show a unit a second time, so this is a set per token.
@@ -66,6 +82,10 @@ local unitByFrame = {}
 local watcher
 local eventsFrame
 local hooked = false
+-- Whether the 1.x client's extra events are registered on eventsFrame.
+local classicEventsOn = false
+-- Whether a deferred pass is already queued.
+local applyQueued = false
 -- Refilled per pass because the frame list is asked for on every refresh.
 local frameScratch = {}
 -- Last size measured per frame, so a frame the client can't measure right now keeps the size it
@@ -152,14 +172,6 @@ local function InWantedPlace(options)
 	return moduleUtil:InstanceType() ~= "none" and not moduleUtil:IsInHousing()
 end
 
----The player's own class buff.
----@return ClassBuff?
-local function PlayerBuff()
-	local _, class = UnitClass("player")
-
-	return class and classBuffs[class] or nil
-end
-
 ---Whether a unit is a group member worth marking. Pets never get a class buff, and a frame with
 ---nobody on it has nothing to be missing.
 ---@param unit string?
@@ -191,13 +203,32 @@ local function IsMarkable(unit)
 	return dead ~= true
 end
 
----Whether every id a buff can land as is one the client still answers about while auras are
----secret.
+---Whether the client still answers about one aura id while auras are secret. The 1.x client is
+---asked per spell, and an answer it cannot give reads as unreadable. Retail keeps its tested list.
+---@param spellId number
+---@return boolean
+local function AuraIsReadable(spellId)
+	if not wowEx:IsClassic() then
+		return readableAuraIds[spellId] == true
+	end
+
+	local secrecy = C_Secrets and C_Secrets.GetSpellAuraSecrecy
+
+	if not secrecy then
+		return false
+	end
+
+	local never = Enum and Enum.SecrecyLevel and Enum.SecrecyLevel.NeverSecret or 0
+
+	return secrecy(spellId) == never
+end
+
+---Whether every id a buff can land as stays readable while auras are secret.
 ---@param auras table<number, boolean>
 ---@return boolean
 local function AurasAreReadable(auras)
 	for spellId in pairs(auras) do
-		if not readableAuraIds[spellId] then
+		if not AuraIsReadable(spellId) then
 			return false
 		end
 	end
@@ -205,22 +236,72 @@ local function AurasAreReadable(auras)
 	return true
 end
 
+---Whether the player can cast a buff, so a priest without Divine Spirit is not nagged for it.
+---Only the 1.x client has spells to learn, and a client that cannot say counts as knowing.
+---@param auras table<number, boolean>
+---@return boolean
+local function IsKnown(auras)
+	local isKnown = C_SpellBook and C_SpellBook.IsSpellKnown
+
+	if not wowEx:IsClassic() or not isKnown then
+		return true
+	end
+
+	for spellId in pairs(auras) do
+		if isKnown(spellId) then
+			return true
+		end
+	end
+
+	return false
+end
+
+---Reads the player's class buffs and what is known of each, ready for the aura path.
+local function BuildPlayerBuffs()
+	local _, class = UnitClass("player")
+	local list = class and classBuffs[class] or nil
+	local count = list and #list or 0
+
+	for index = 1, count do
+		local buff = list[index]
+		local entry = playerBuffs[index] or { Expanded = {} }
+
+		playerBuffs[index] = entry
+		entry.Buff = buff
+		entry.Auras = spellRanks:ExpandSet(buff.Auras, entry.Expanded)
+		entry.Readable = AurasAreReadable(entry.Auras)
+		entry.Known = IsKnown(entry.Auras)
+	end
+
+	for index = #playerBuffs, count + 1, -1 do
+		playerBuffs[index] = nil
+	end
+end
+
+---A learned spell changes which buffs the player can cast.
+local function RefreshKnown()
+	for _, entry in ipairs(playerBuffs) do
+		entry.Known = IsKnown(entry.Auras)
+	end
+end
+
 ---Whether the unit already has the buff. Three answers, not two. A "no" the client never actually
 ---gave would put a mark on every frame in the group, so unknown reads the same as having it.
 ---@param unit string
+---@param entry table One of playerBuffs.
 ---@return boolean? nil when the client will not say
-local function HasBuff(unit)
+local function HasBuff(unit, entry)
 	if not C_UnitAuras or not C_UnitAuras.GetUnitAuraBySpellID then
 		return nil
 	end
 
 	local secret = C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret()
 
-	if secret and not playerBuffReadable then
+	if secret and not entry.Readable then
 		return nil
 	end
 
-	for spellId in pairs(playerAuras) do
+	for spellId in pairs(entry.Auras) do
 		if C_UnitAuras.GetUnitAuraBySpellID(unit, spellId) then
 			return true
 		end
@@ -229,31 +310,49 @@ local function HasBuff(unit)
 	return false
 end
 
----Builds a frame's mark the first time it needs one. Nothing is built for a frame that has never
----been missing the buff, which in a buffed group is all of them.
+---Builds a frame's holder the first time it needs one. Nothing is built for a frame that has never
+---been missing a buff, which in a buffed group is all of them.
 ---@param frame table
 ---@return table
-local function EnsureMark(frame)
-	local mark = marks[frame]
+local function EnsureHolder(frame)
+	local holder = marks[frame]
 
-	if mark then
-		return mark
+	if holder then
+		return holder
 	end
 
-	mark = CreateFrame("Frame", nil, frame)
+	holder = CreateFrame("Frame", nil, frame)
+	holder.Slots = {}
+	holder:Hide()
 
-	local icon = mark:CreateTexture(nil, "ARTWORK")
-	icon:SetAllPoints(mark)
+	marks[frame] = holder
+
+	return holder
+end
+
+---One buff's mark inside a holder, built the first time that position is drawn.
+---@param holder table
+---@param index number
+---@return table
+local function EnsureSlot(holder, index)
+	local slot = holder.Slots[index]
+
+	if slot then
+		return slot
+	end
+
+	slot = CreateFrame("Frame", nil, holder)
+
+	local icon = slot:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints(slot)
 	icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
-	icon:SetTexture(C_Spell.GetSpellTexture(playerBuff.Icon) or "")
-	icon:SetDesaturated(true)
 
-	mark.Icon = icon
-	mark:Hide()
+	slot.Icon = icon
+	slot:Hide()
 
-	marks[frame] = mark
+	holder.Slots[index] = slot
 
-	return mark
+	return slot
 end
 
 ---How far a mark hanging off a given point has to rise to clear the power bar. The client writes
@@ -269,9 +368,55 @@ local function PowerBarLift(frame, point)
 	return pixels:Number(frame.powerBarUsedHeight) or 0
 end
 
+---Draws or hides the mark's glow. The overlay is built the first time it is wanted and re-skinned
+---only when the saved style changes.
 ---@param mark table
+---@param options FrameAurasClassBuffOptions
+---@param size number
+local function ApplyGlow(mark, options, size)
+	local wanted = options.Glow == true
+
+	-- The corner mask stacks if it is added twice, so it only moves when the state flips.
+	if (mark.CornersRounded or false) ~= wanted then
+		mark.CornersRounded = wanted
+		mark.IconMask = glowStyles:SetIconCorners(mark, mark.Icon, nil, mark.IconMask, wanted)
+	end
+
+	if not wanted then
+		if mark.Glow then
+			mark.Glow:Hide()
+		end
+
+		return
+	end
+
+	local db = mini:GetSavedVars()
+	local styleName = glowStyles:ResolveName(db and db.GlowType)
+	local glow = mark.Glow
+
+	if not glow then
+		glow = glowStyles:BuildGlowFrame(mark, nil)
+		mark.Glow = glow
+	end
+
+	if mark.GlowStyleName ~= styleName then
+		mark.GlowStyleName = styleName
+		glowStyles:ApplySpec(glow, glowStyles.Specs[styleName])
+	end
+
+	local padding = size * glow.PaddingFactor
+
+	glow:ClearAllPoints()
+	glow:SetPoint("TOPLEFT", mark, "TOPLEFT", -padding, padding)
+	glow:SetPoint("BOTTOMRIGHT", mark, "BOTTOMRIGHT", padding, -padding)
+	glow:Show()
+end
+
+---Pins a holder to its frame at the user's anchor, wide enough for the marks it carries.
+---@param holder table
 ---@param frame table
-local function Place(mark, frame)
+---@param count number How many marks are drawn.
+local function Place(holder, frame, count)
 	local options = Options()
 
 	if not options then
@@ -291,10 +436,19 @@ local function Place(mark, frame)
 	local offsetX = tonumber(offset and offset.X) or DEFAULT_OFFSET_X
 	local offsetY = tonumber(offset and offset.Y) or DEFAULT_OFFSET_Y
 
-	mark:SetSize(size, size)
-	mark:ClearAllPoints()
-	-- The same point on both sides, so a corner holds the mark inside the frame.
-	mark:SetPoint(anchor, frame, anchor, offsetX, offsetY + PowerBarLift(frame, anchor))
+	holder:SetSize(size * count + MARK_GAP * (count - 1), size)
+	holder:ClearAllPoints()
+	-- The same point on both sides, so a corner holds the marks inside the frame.
+	holder:SetPoint(anchor, frame, anchor, offsetX, offsetY + PowerBarLift(frame, anchor))
+
+	for index = 1, count do
+		local slot = holder.Slots[index]
+
+		slot:SetSize(size, size)
+		slot:ClearAllPoints()
+		slot:SetPoint("TOPLEFT", holder, "TOPLEFT", (index - 1) * (size + MARK_GAP), 0)
+		ApplyGlow(slot, options, size)
+	end
 end
 
 ---@param frame table
@@ -303,11 +457,11 @@ local function ApplyToFrame(frame)
 		return
 	end
 
-	local mark = marks[frame]
+	local holder = marks[frame]
 
 	if not active then
-		if mark then
-			mark:Hide()
+		if holder then
+			holder:Hide()
 		end
 
 		return
@@ -321,20 +475,59 @@ local function ApplyToFrame(frame)
 		Index(frame, unit)
 	end
 
-	-- The preview marks every frame it walks and must not ask whether the unit has the buff, since
-	-- a stand-in names a unit nobody is on.
-	if not testModeActive and (not IsMarkable(unit) or HasBuff(unit) ~= false) then
-		if mark then
-			mark:Hide()
+	local count = 0
+
+	-- The preview marks every buff on every frame it walks and must not ask whether the unit has
+	-- it, since a stand-in names a unit nobody is on.
+	if testModeActive then
+		for _, entry in ipairs(playerBuffs) do
+			if entry.Known then
+				count = count + 1
+				missingScratch[count] = entry
+			end
+		end
+	elseif IsMarkable(unit) then
+		for _, entry in ipairs(playerBuffs) do
+			if entry.Known and HasBuff(unit, entry) == false then
+				count = count + 1
+				missingScratch[count] = entry
+			end
+		end
+	end
+
+	if count == 0 then
+		if holder then
+			holder:Hide()
 		end
 
 		return
 	end
 
-	mark = EnsureMark(frame)
+	holder = EnsureHolder(frame)
 
-	Place(mark, frame)
-	mark:Show()
+	local options = Options()
+	local grey = not options or options.Desaturate ~= false
+
+	for index = 1, count do
+		local slot = EnsureSlot(holder, index)
+		local icon = missingScratch[index].Buff.Icon
+
+		slot.Icon:SetDesaturated(grey)
+
+		if slot.IconId ~= icon then
+			slot.IconId = icon
+			slot.Icon:SetTexture(C_Spell.GetSpellTexture(icon) or "")
+		end
+
+		slot:Show()
+	end
+
+	for index = count + 1, #holder.Slots do
+		holder.Slots[index]:Hide()
+	end
+
+	Place(holder, frame, count)
+	holder:Show()
 end
 
 local function ApplyToAll()
@@ -356,6 +549,24 @@ local function ApplyToUnit(unit)
 	end
 end
 
+---Runs one pass on the next frame, however many events asked for it. The client announces a
+---restriction before it enforces it, so a pass inside the handler would still read the old answers.
+local function QueueApplyToAll()
+	if applyQueued then
+		return
+	end
+
+	applyQueued = true
+
+	C_Timer.After(0, function()
+		applyQueued = false
+
+		if active then
+			ApplyToAll()
+		end
+	end)
+end
+
 ---@return EventGate
 local function Watcher()
 	if watcher then
@@ -374,12 +585,43 @@ local function Watcher()
 			return
 		end
 
+		if DEFERRED_EVENTS[event] then
+			QueueApplyToAll()
+
+			return
+		end
+
+		-- A learned or unlearned spell changes which buffs are worth marking.
+		if event == "SPELLS_CHANGED" then
+			RefreshKnown()
+		end
+
 		ApplyToAll()
 	end)
 
 	watcher = eventGate:New(eventsFrame, { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" })
 
 	return watcher
+end
+
+---Registers the 1.x client's extra events while the marks are on, and nothing anywhere else.
+---@param wanted boolean
+local function SyncClassicEvents(wanted)
+	wanted = wanted and wowEx:IsClassic()
+
+	if wanted == classicEventsOn then
+		return
+	end
+
+	classicEventsOn = wanted
+
+	for _, event in ipairs(CLASSIC_EVENTS) do
+		if wanted then
+			pcall(eventsFrame.RegisterEvent, eventsFrame, event)
+		else
+			pcall(eventsFrame.UnregisterEvent, eventsFrame, event)
+		end
+	end
 end
 
 ---The frame hooks, which cannot be taken off again, so each gates itself on the mark being on.
@@ -442,17 +684,16 @@ function M:Refresh()
 	local wanted = options.Enabled == true and (testModeActive or (allowed and InWantedPlace(options)))
 
 	if wanted then
-		playerBuff = PlayerBuff()
-		playerAuras = playerBuff and spellRanks:ExpandSet(playerBuff.Auras, playerAurasScratch)
-		playerBuffReadable = playerAuras ~= nil and AurasAreReadable(playerAuras)
+		BuildPlayerBuffs()
 	end
 
 	-- A class with no buff of its own has nothing the mark could ever draw, so it never arms the
-	-- watcher or the frame hooks.
-	active = wanted and playerBuff ~= nil
+	-- watcher or the frame hooks. One that has not learned its buff yet still does, to see it arrive.
+	active = wanted and #playerBuffs > 0
 
 	-- The watcher owns the event frame the hooks are installed against, so it comes first.
 	Watcher():SetActive(active)
+	SyncClassicEvents(active)
 
 	if active then
 		InstallHooks()

@@ -5823,7 +5823,7 @@ end
 ---@return table?
 local function MarkOn(frame)
 	for _, candidate in ipairs(acm.frames) do
-		if candidate._type ~= "AuraContainer" and candidate.Icon and candidate:GetParent() == frame then
+		if candidate._type ~= "AuraContainer" and candidate.Slots and candidate:GetParent() == frame then
 			return candidate
 		end
 	end
@@ -5928,7 +5928,7 @@ fw.describe("Frame Auras - where the missing class buff mark shows", function()
 		env.isRaid = false
 		acm.restricted = false
 		_G.UnitIsDeadOrGhost = nil
-		classBuffs[MARK_CLASS].Auras[HIDDEN_SPELL] = nil
+		classBuffs[MARK_CLASS][1].Auras[HIDDEN_SPELL] = nil
 		_G.C_Housing = nil
 		MoveTo("none")
 
@@ -6085,7 +6085,7 @@ fw.describe("Frame Auras - where the missing class buff mark shows", function()
 	end)
 
 	fw.it("marks nobody in an arena when one of the buff's ids is hidden", function()
-		classBuffs[MARK_CLASS].Auras[HIDDEN_SPELL] = true
+		classBuffs[MARK_CLASS][1].Auras[HIDDEN_SPELL] = true
 
 		acm.restricted = true
 		MoveTo("arena")
@@ -6093,7 +6093,7 @@ fw.describe("Frame Auras - where the missing class buff mark shows", function()
 
 		local marked = Marked(markFrame)
 
-		classBuffs[MARK_CLASS].Auras[HIDDEN_SPELL] = nil
+		classBuffs[MARK_CLASS][1].Auras[HIDDEN_SPELL] = nil
 
 		assert(not marked, "silence the client never broke must not mark the whole group")
 	end)
@@ -6142,7 +6142,7 @@ local function MarkedCarrying(spellId, buildNumber)
 	end
 
 	-- What ClassBuffs adds for a priest when it loads on the 1.x client.
-	classBuffs[MARK_CLASS].Auras[FORTITUDE_RANK_1] = true
+	classBuffs[MARK_CLASS][1].Auras[FORTITUDE_RANK_1] = true
 	wow.setBuildNumber(buildNumber)
 
 	local ok, marked = pcall(function()
@@ -6152,7 +6152,7 @@ local function MarkedCarrying(spellId, buildNumber)
 	end)
 
 	wow.setBuildNumber(RETAIL_BUILD)
-	classBuffs[MARK_CLASS].Auras[FORTITUDE_RANK_1] = nil
+	classBuffs[MARK_CLASS][1].Auras[FORTITUDE_RANK_1] = nil
 	_G.C_UnitAuras.GetUnitAuraBySpellID = realGetAura
 	module:Refresh()
 	assert(ok, marked)
@@ -6325,6 +6325,182 @@ fw.describe("Frame Auras - where the player puts the missing buff mark", functio
 	end)
 end)
 
+fw.describe("Frame Auras - the glow on the missing buff mark", function()
+	fw.before_each(function()
+		module:StopTesting()
+
+		options.Buffs.Enabled = false
+		options.Debuffs.Enabled = false
+		options.TargetFocus.Enabled = false
+		options.ClassBuff.Enabled = true
+		options.ClassBuff.InstancesOnly = false
+		options.ClassBuff.Glow = false
+		options.ClassBuff.Desaturate = true
+		db.GlowType = dbDefaults.GlowType
+
+		module:Refresh()
+	end)
+
+	---Whether the first icon on the frame is being drawn drained of colour.
+	---@return boolean?
+	local function Grey()
+		local slot = assert(MarkOn(markFrame), "the frame was marked").Slots[1]
+
+		return slot.Icon._lastArgs.SetDesaturated[1]
+	end
+
+	fw.it("draws the icon grey by default", function()
+		fw.eq(dbDefaults.Modules.FrameAuras.ClassBuff.Desaturate, true, "the shipped value")
+		fw.eq(Grey(), true, "drained of colour")
+	end)
+
+	fw.it("draws the icon grey when the setting is missing, and in colour only when it is false", function()
+		options.ClassBuff.Desaturate = nil
+		module:Refresh()
+		fw.eq(Grey(), true, "a profile without the key stays grey")
+
+		options.ClassBuff.Desaturate = false
+		module:Refresh()
+		fw.eq(Grey(), false, "an explicit false is full colour")
+	end)
+
+	fw.it("updates an icon that is already drawn when the switch flips, glow or not", function()
+		fw.eq(Grey(), true, "fixture: drawn grey")
+
+		options.ClassBuff.Desaturate = false
+		module:Refresh()
+		fw.eq(Grey(), false, "in colour straight away")
+
+		options.ClassBuff.Glow = true
+		module:Refresh()
+		fw.eq(Grey(), false, "and still with the glow on")
+
+		options.ClassBuff.Desaturate = true
+		module:Refresh()
+		fw.eq(Grey(), true, "and back to grey")
+	end)
+
+	fw.it("previews in full colour when the switch is off", function()
+		options.ClassBuff.Desaturate = false
+
+		module:StartTesting()
+
+		fw.eq(Grey(), false, "the preview follows the setting")
+	end)
+
+	fw.it("ships off, so a mark is drawn bare", function()
+		local mark = assert(MarkOn(markFrame), "the frame was marked")
+
+		fw.eq(dbDefaults.Modules.FrameAuras.ClassBuff.Glow, false, "the shipped value")
+		assert(not mark.Slots[1].Glow or not mark.Slots[1].Glow:IsShown(), "no glow without the switch")
+	end)
+
+	fw.it("shows a glow around the mark once the switch is on", function()
+		options.ClassBuff.Glow = true
+		module:Refresh()
+
+		local mark = assert(MarkOn(markFrame), "the frame was marked")
+
+		assert(mark.Slots[1].Glow and mark.Slots[1].Glow:IsShown(), "the glow is up")
+		fw.eq(mark.Slots[1].GlowStyleName, "Slot Glow", "in the saved style")
+	end)
+
+	fw.it("takes the glow down when the switch goes off", function()
+		options.ClassBuff.Glow = true
+		module:Refresh()
+
+		local mark = assert(MarkOn(markFrame), "the frame was marked")
+
+		assert(mark.Slots[1].Glow:IsShown(), "fixture: the glow is up")
+
+		options.ClassBuff.Glow = false
+		module:Refresh()
+
+		assert(not mark.Slots[1].Glow:IsShown(), "the switch took it down")
+	end)
+
+	fw.it("moves the icon's corner mask only when the glow turns on or off", function()
+		local glowStyles = env.addon.Core.GlowStyles
+		local realSetIconCorners = glowStyles.SetIconCorners
+		local calls = {}
+
+		glowStyles.SetIconCorners = function(self, parent, icon, cooldown, mask, rounded)
+			if parent:GetParent() == MarkOn(markFrame) then
+				calls[#calls + 1] = rounded
+			end
+
+			return realSetIconCorners(self, parent, icon, cooldown, mask, rounded)
+		end
+
+		local ok, err = pcall(function()
+			module:Refresh()
+			fw.eq(#calls, 0, "no glow, no mask")
+
+			options.ClassBuff.Glow = true
+			module:Refresh()
+			module:Refresh()
+
+			fw.eq(#calls, 1, "a second pass with the glow on adds no second mask")
+			fw.eq(calls[1], true, "the first one rounds the corners")
+
+			db.GlowType = "Static Pixel Border"
+			module:Refresh()
+			db.GlowType = "Slot Glow"
+			module:Refresh()
+
+			fw.eq(#calls, 1, "and a change of style leaves the mask alone")
+
+			options.ClassBuff.Glow = false
+			module:Refresh()
+			module:Refresh()
+
+			fw.eq(#calls, 2, "switching off squares the corners once")
+			fw.eq(calls[2], false, "back to square")
+
+			options.ClassBuff.Glow = true
+			module:Refresh()
+
+			fw.eq(#calls, 3, "and on again rounds them once more")
+			fw.eq(calls[3], true, "rounded")
+		end)
+
+		glowStyles.SetIconCorners = realSetIconCorners
+		assert(ok, err)
+	end)
+
+	fw.it("follows a change of the saved glow style", function()
+		options.ClassBuff.Glow = true
+		module:Refresh()
+
+		local mark = assert(MarkOn(markFrame), "the frame was marked")
+
+		db.GlowType = "Static Pixel Border"
+		module:Refresh()
+
+		fw.eq(mark.Slots[1].GlowStyleName, "Static Pixel Border", "the glow took the new style")
+
+		db.GlowType = "Gone"
+		module:Refresh()
+
+		fw.eq(mark.Slots[1].GlowStyleName, "Slot Glow", "and a style that is gone falls back")
+	end)
+
+	fw.it("previews the glow in test mode", function()
+		options.ClassBuff.Glow = true
+
+		module:StartTesting()
+
+		local mark = assert(MarkOn(markFrame), "the preview marked the frame")
+
+		assert(mark.Slots[1].Glow and mark.Slots[1].Glow:IsShown(), "the preview carries the glow too")
+	end)
+end)
+
+options.ClassBuff.Glow = false
+options.ClassBuff.Desaturate = true
+db.GlowType = dbDefaults.GlowType
+module:StopTesting()
+
 ResetMarkPlacement()
 
 DropRaidFrame(40)
@@ -6333,10 +6509,12 @@ DropRaidFrame(40)
 -- one costs that class its mark for a whole match with nothing to show for it.
 fw.describe("Frame Auras - the class buffs the mark reads", function()
 	fw.it("keeps every id a class buff can land as on the readable list", function()
-		for class, buff in pairs(classBuffs) do
-			for spellId in pairs(buff.Auras) do
-				assert(readableAuraIds[spellId], "the " .. class .. " buff can land as " .. spellId
-					.. ", which the client hides while auras are secret")
+		for class, list in pairs(classBuffs) do
+			for _, buff in ipairs(list) do
+				for spellId in pairs(buff.Auras) do
+					assert(readableAuraIds[spellId], "the " .. class .. " buff can land as " .. spellId
+						.. ", which the client hides while auras are secret")
+				end
 			end
 		end
 	end)
@@ -6352,7 +6530,7 @@ fw.describe("Frame Auras - the class buffs the mark reads", function()
 			wow.setBuildNumber(RETAIL_BUILD)
 			assert(ok, err)
 
-			return target.Core.ClassBuffs.PRIEST.Auras
+			return target.Core.ClassBuffs.PRIEST[1].Auras
 		end
 
 		assert(PriestAurasOn(RANKED_BUILD)[FORTITUDE_RANK_1], "21562 is the group spell there")
@@ -6370,6 +6548,529 @@ fw.describe("Frame Auras - the class buffs the mark reads", function()
 		for class in pairs(expected) do
 			assert(classBuffs[class], "the " .. class .. " class buff went missing")
 		end
+	end)
+end)
+
+local PALADIN_BUFF_IDS = {
+	-- Blessing of Kings and its Greater version.
+	20217, 25898,
+	-- Blessing of Wisdom, all six ranks, then Greater Blessing of Wisdom, both.
+	19742, 19850, 19852, 19853, 19854, 25290, 25894, 25918,
+	-- Blessing of Might, all seven ranks, then Greater Blessing of Might, both.
+	19740, 19834, 19835, 19836, 19837, 19838, 25291, 25782, 25916,
+}
+local FORTITUDE_BUFF_IDS = {
+	-- Power Word: Fortitude, all six ranks, then Prayer of Fortitude, both.
+	1243, 1244, 1245, 2791, 10937, 10938, 21562, 21564,
+}
+local SPIRIT_BUFF_IDS = {
+	-- Divine Spirit, all four ranks, then Prayer of Spirit.
+	14752, 14818, 14819, 27841, 27681,
+}
+local FOREVER_SHIPPED = {
+	DRUID = { 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850 },
+	MAGE = { 1459, 1460, 1461, 10156, 10157, 23028 },
+	WARRIOR = { 6673, 5242, 6192, 11549, 11550, 11551, 25289 },
+}
+
+---A set holding every id in a list.
+---@param ids number[]
+---@return table<number, boolean>
+local function SetOf(ids)
+	local set = {}
+
+	for _, id in ipairs(ids) do
+		set[id] = true
+	end
+
+	return set
+end
+
+---The class buffs a client of one build ships, as ClassBuffs.lua builds them on load.
+---@param buildNumber number
+---@return table
+local function ClassBuffsOn(buildNumber)
+	local target = { Core = {}, Utils = { WoWEx = env.addon.Utils.WoWEx } }
+
+	wow.setBuildNumber(buildNumber)
+
+	local ok, err = pcall(assert(loadfile("src/Core/Auras/ClassBuffs.lua")), "MiniAuras", target)
+
+	wow.setBuildNumber(RETAIL_BUILD)
+	assert(ok, err)
+
+	return target.Core.ClassBuffs
+end
+
+---Every id a buff counts as on the 1.x client, ranks included.
+---@param buff table
+---@return table<number, boolean>
+local function ExpandedOnForever(buff)
+	local wasForever = _G.WOW_PROJECT_ID == _G.WOW_PROJECT_CAMELOT
+
+	wow.setBuildNumber(RANKED_BUILD)
+
+	local expanded = env.addon.Core.SpellRanks:ExpandSet(buff.Auras, {})
+	local copy = {}
+
+	for id in pairs(expanded) do
+		copy[id] = true
+	end
+
+	wow.setBuildNumber(wasForever and RANKED_BUILD or RETAIL_BUILD)
+
+	return copy
+end
+
+---@param set table<number, boolean>
+---@return number[]
+local function SortedIds(set)
+	local ids = {}
+
+	for id in pairs(set) do
+		ids[#ids + 1] = id
+	end
+
+	table.sort(ids)
+
+	return ids
+end
+
+fw.describe("Frame Auras - the class buffs on the 1.x client", function()
+	local shipped = {}
+
+	for class, list in pairs(classBuffs) do
+		shipped[class] = list
+	end
+
+	local forever = ClassBuffsOn(RANKED_BUILD)
+
+	local carried = {}
+	local known
+	local readable
+
+	local realAuraLookup = _G.C_UnitAuras.GetUnitAuraBySpellID
+
+	---@param class string
+	local function BecomeOnForever(class)
+		for token in pairs(classBuffs) do
+			classBuffs[token] = nil
+		end
+
+		for token, list in pairs(forever) do
+			classBuffs[token] = list
+		end
+
+		wow.setUnitClass("player", class)
+		wow.setBuildNumber(RANKED_BUILD)
+	end
+
+	---Slots drawn on the frame, which is how many icons the member is shown.
+	---@return number
+	local function ShownSlots()
+		local holder = MarkOn(markFrame)
+		local count = 0
+
+		for _, slot in ipairs(holder and holder.Slots or {}) do
+			if slot:IsShown() then
+				count = count + 1
+			end
+		end
+
+		return holder and holder:IsShown() and count or 0
+	end
+
+	fw.before_each(function()
+		module:StopTesting()
+
+		-- Put up again, since the section that owned it has taken it down.
+		_G.CompactRaidFrame40 = markFrame
+
+		options.Buffs.Enabled = false
+		options.Debuffs.Enabled = false
+		options.TargetFocus.Enabled = false
+		options.ClassBuff.Enabled = true
+		options.ClassBuff.InstancesOnly = false
+		options.ClassBuff.Glow = false
+
+		for key in pairs(options.Enabled) do
+			options.Enabled[key] = true
+		end
+
+		env.isRaid = false
+		MoveTo("none")
+
+		carried = {}
+		known = nil
+		readable = {}
+		acm.restricted = false
+		_G.UnitIsDeadOrGhost = nil
+
+		_G.C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellId)
+			if unit == MARK_UNIT and carried[spellId] then
+				return {}
+			end
+
+			return nil
+		end
+
+		_G.C_Secrets.GetSpellAuraSecrecy = function(spellId)
+			return readable[spellId] and 0 or 2
+		end
+
+		_G.C_SpellBook = _G.C_SpellBook or {}
+		_G.C_SpellBook.IsSpellKnown = function(spellId)
+			return known == nil or known[spellId] == true
+		end
+	end)
+
+	---Puts everything back as the other sections expect it.
+	local function Restore()
+		for token in pairs(classBuffs) do
+			classBuffs[token] = nil
+		end
+
+		for token, list in pairs(shipped) do
+			classBuffs[token] = list
+		end
+
+		wow.setUnitClass("player", MARK_CLASS)
+		wow.setBuildNumber(RETAIL_BUILD)
+		_G.C_UnitAuras.GetUnitAuraBySpellID = realAuraLookup
+		_G.C_Secrets.GetSpellAuraSecrecy = function() return nil end
+		_G.C_SpellBook.IsSpellKnown = nil
+		acm.restricted = false
+		options.ClassBuff.Glow = false
+		module:StopTesting()
+		DropRaidFrame(40)
+		module:Refresh()
+	end
+
+	---Runs a body as a player of one class on the 1.x client, putting the section back afterwards.
+	---@param class string
+	---@param body fun()
+	local function OnForever(class, body)
+		BecomeOnForever(class)
+
+		local ok, err = pcall(function()
+			module:Refresh()
+			body()
+		end)
+
+		Restore()
+		assert(ok, err)
+	end
+
+	fw.it("ships a paladin one buff and a priest two, and no shaman or evoker", function()
+		assert(forever.PALADIN and #forever.PALADIN == 1, "a paladin has the one blessing mark")
+		assert(forever.PRIEST and #forever.PRIEST == 2, "a priest has Fortitude and Spirit")
+		assert(forever.SHAMAN == nil and forever.EVOKER == nil, "Skyfury and Blessing of the Bronze do not exist there")
+		assert(shipped.PALADIN == nil and #shipped.PRIEST == 1, "retail has no paladin and one priest buff")
+		assert(shipped.SHAMAN and shipped.EVOKER, "and keeps its shaman and evoker")
+	end)
+
+	fw.it("counts exactly these ids, ranks included, for each buff", function()
+		fw.eq(table.concat(SortedIds(ExpandedOnForever(forever.PALADIN[1])), ","),
+			table.concat(SortedIds(SetOf(PALADIN_BUFF_IDS)), ","), "the paladin blessings")
+		fw.eq(table.concat(SortedIds(ExpandedOnForever(forever.PRIEST[1])), ","),
+			table.concat(SortedIds(SetOf(FORTITUDE_BUFF_IDS)), ","), "Fortitude")
+		fw.eq(table.concat(SortedIds(ExpandedOnForever(forever.PRIEST[2])), ","),
+			table.concat(SortedIds(SetOf(SPIRIT_BUFF_IDS)), ","), "Spirit")
+
+		for class, ids in pairs(FOREVER_SHIPPED) do
+			fw.eq(table.concat(SortedIds(ExpandedOnForever(forever[class][1])), ","),
+				table.concat(SortedIds(SetOf(ids)), ","), "the " .. class .. " buff")
+		end
+	end)
+
+	fw.it("clears the paladin mark with any one of Kings, Wisdom, or Might", function()
+		OnForever("PALADIN", function()
+			assert(ShownSlots() == 1, "a member with none of them is marked")
+
+			for _, id in ipairs({ 20217, 19742, 19740, 19854, 25290, 25898, 25894, 25916, 19838 }) do
+				carried = { [id] = true }
+				module:Refresh()
+
+				assert(ShownSlots() == 0, "id " .. id .. " clears it")
+			end
+
+			carried = { [1038] = true }
+			module:Refresh()
+
+			assert(ShownSlots() == 1, "Blessing of Salvation is not one of the three")
+		end)
+	end)
+
+	fw.it("shows a priest two icons, then one, then none", function()
+		OnForever("PRIEST", function()
+			assert(ShownSlots() == 2, "missing Fortitude and Spirit")
+
+			carried = { [1243] = true }
+			module:Refresh()
+			assert(ShownSlots() == 1, "Fortitude is on, so Spirit is left")
+
+			local holder = MarkOn(markFrame)
+			local size = holder:GetHeight()
+
+			fw.eq(holder:GetWidth(), size, "one icon takes exactly its own width")
+
+			carried = { [1243] = true, [27681] = true }
+			module:Refresh()
+			assert(ShownSlots() == 0, "Prayer of Spirit clears Spirit")
+
+			carried = {}
+			module:Refresh()
+
+			holder = MarkOn(markFrame)
+			assert(holder:GetWidth() > holder:GetHeight() * 2 - 1, "two icons make the holder wide enough for both")
+		end)
+	end)
+
+	fw.it("only marks a buff the priest has learned, and picks up a new one on SPELLS_CHANGED", function()
+		OnForever("PRIEST", function()
+			known = { [1243] = true }
+			module:Refresh()
+			assert(ShownSlots() == 1, "Divine Spirit is not known yet")
+
+			known = { [1243] = true, [14752] = true }
+			acm.lastFrameForEvent("SPELLS_CHANGED"):TriggerEvent("SPELLS_CHANGED")
+
+			assert(ShownSlots() == 2, "learning it brings its mark in")
+		end)
+	end)
+
+	fw.it("hides marks while auras are secret, because every one of these ids is contextual", function()
+		OnForever("PALADIN", function()
+			acm.restricted = true
+			module:Refresh()
+
+			assert(ShownSlots() == 0, "a 2 from the client means unreadable in a match")
+
+			for id in pairs(ExpandedOnForever(forever.PALADIN[1])) do
+				readable[id] = true
+			end
+
+			module:Refresh()
+
+			assert(ShownSlots() == 1, "an id the client calls never secret keeps the mark")
+		end)
+	end)
+
+	fw.it("does not let one unreadable buff hide the other", function()
+		OnForever("PRIEST", function()
+			for id in pairs(ExpandedOnForever(forever.PRIEST[1])) do
+				readable[id] = true
+			end
+
+			acm.restricted = true
+			module:Refresh()
+
+			assert(ShownSlots() == 1, "Fortitude is readable and missing, Spirit is not readable")
+		end)
+	end)
+
+	fw.it("treats a client with no answer about secrecy as unreadable", function()
+		OnForever("PALADIN", function()
+			_G.C_Secrets.GetSpellAuraSecrecy = nil
+			acm.restricted = true
+			module:Refresh()
+
+			assert(ShownSlots() == 0, "no answer is not a yes")
+		end)
+	end)
+
+	fw.it("hides a warrior's Battle Shout mark while auras are secret", function()
+		OnForever("WARRIOR", function()
+			assert(ShownSlots() == 1, "out of combat it is marked")
+
+			acm.restricted = true
+			module:Refresh()
+
+			assert(ShownSlots() == 0, "6673 is on the retail list but the 1.x client keeps it secret")
+		end)
+	end)
+
+	fw.it("brings the marks back when the restriction lifts", function()
+		OnForever("PALADIN", function()
+			acm.restricted = true
+			module:Refresh()
+			assert(ShownSlots() == 0, "held back while restricted")
+
+			acm.restricted = false
+			acm.lastFrameForEvent("ADDON_RESTRICTION_STATE_CHANGED"):TriggerEvent("ADDON_RESTRICTION_STATE_CHANGED")
+
+			assert(ShownSlots() == 1, "back without waiting for an aura change")
+		end)
+	end)
+
+	---Holds C_Timer.After callbacks until the test runs them, as the client does for the next frame.
+	---@return function[] queue
+	---@return fun() run Runs and clears what is queued, then puts the timer back.
+	local function HoldTimers()
+		local queue = {}
+		local real = _G.C_Timer.After
+
+		_G.C_Timer.After = function(_, fn)
+			queue[#queue + 1] = fn
+		end
+
+		return queue, function()
+			_G.C_Timer.After = real
+
+			local pending = {}
+
+			for index, fn in ipairs(queue) do
+				pending[index] = fn
+				queue[index] = nil
+			end
+
+			for _, fn in ipairs(pending) do
+				fn()
+			end
+		end
+	end
+
+	fw.it("reads the answers a frame after a restriction event, not inside it", function()
+		OnForever("PALADIN", function()
+			assert(ShownSlots() == 1, "fixture: marked while auras are not secret")
+
+			local queue, run = HoldTimers()
+			local frame = acm.lastFrameForEvent("SPELLS_CHANGED")
+
+			frame:TriggerEvent("ADDON_RESTRICTION_STATE_CHANGED")
+			assert(ShownSlots() == 1, "nothing is redrawn inside the handler")
+
+			acm.restricted = true
+			run()
+
+			fw.eq(#queue, 0, "the pass ran")
+			assert(ShownSlots() == 0, "the deferred pass saw the restriction and took the marks down")
+		end)
+	end)
+
+	fw.it("brings the marks back when only combat ends", function()
+		OnForever("PALADIN", function()
+			acm.restricted = true
+			module:Refresh()
+			assert(ShownSlots() == 0, "held back while restricted")
+
+			acm.restricted = false
+
+			local _, run = HoldTimers()
+
+			acm.lastFrameForEvent("SPELLS_CHANGED"):TriggerEvent("PLAYER_REGEN_ENABLED")
+			run()
+
+			assert(ShownSlots() == 1, "back without the restriction event")
+		end)
+	end)
+
+	fw.it("queues one pass however many events arrive in a frame", function()
+		OnForever("PALADIN", function()
+			local queue, run = HoldTimers()
+			local frame = acm.lastFrameForEvent("SPELLS_CHANGED")
+
+			frame:TriggerEvent("PLAYER_REGEN_DISABLED")
+			frame:TriggerEvent("ADDON_RESTRICTION_STATE_CHANGED")
+			frame:TriggerEvent("PLAYER_REGEN_ENABLED")
+
+			fw.eq(#queue, 1, "three events, one timer")
+
+			run()
+		end)
+	end)
+
+	fw.it("does nothing from a queued pass once the marks are switched off", function()
+		OnForever("PALADIN", function()
+			local _, run = HoldTimers()
+
+			acm.lastFrameForEvent("SPELLS_CHANGED"):TriggerEvent("PLAYER_REGEN_ENABLED")
+
+			options.ClassBuff.Enabled = false
+			module:Refresh()
+			run()
+
+			assert(ShownSlots() == 0, "still down")
+			options.ClassBuff.Enabled = true
+		end)
+	end)
+
+	fw.it("registers the extra events on the 1.x client only", function()
+		local events = { "SPELLS_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_REGEN_DISABLED",
+			"PLAYER_REGEN_ENABLED" }
+		local frame
+
+		OnForever("PRIEST", function()
+			frame = acm.lastFrameForEvent("SPELLS_CHANGED")
+
+			fw.not_nil(frame, "the marks listen on the 1.x client")
+
+			for _, event in ipairs(events) do
+				assert(frame._events[event], event .. " is registered there")
+			end
+		end)
+
+		-- OnForever has put the section back on retail and refreshed.
+		for _, event in ipairs(events) do
+			assert(not frame._events[event], event .. " is not registered on retail")
+		end
+
+		assert(frame._events.UNIT_AURA, "while the marks themselves are still listening")
+	end)
+
+	fw.it("takes the glow down with an icon that is no longer drawn", function()
+		options.ClassBuff.Glow = true
+
+		OnForever("PRIEST", function()
+			local holder = MarkOn(markFrame)
+
+			assert(holder.Slots[2]:IsShown(), "fixture: both icons are drawn")
+
+			carried = { [1243] = true }
+			module:Refresh()
+
+			assert(holder.Slots[1]:IsShown() and holder.Slots[1].Glow:IsShown(), "the icon left glows")
+			assert(not holder.Slots[2]:IsShown(), "the other is gone, and its glow hangs off it")
+		end)
+	end)
+
+	fw.it("draws both priest icons in full colour when the switch is off", function()
+		options.ClassBuff.Desaturate = false
+
+		OnForever("PRIEST", function()
+			local holder = MarkOn(markFrame)
+
+			assert(ShownSlots() == 2, "both are drawn")
+
+			for index = 1, 2 do
+				fw.eq(holder.Slots[index].Icon._lastArgs.SetDesaturated[1], false, "icon " .. index)
+			end
+
+			options.ClassBuff.Desaturate = true
+			module:Refresh()
+
+			for index = 1, 2 do
+				fw.eq(holder.Slots[index].Icon._lastArgs.SetDesaturated[1], true, "icon " .. index .. " back to grey")
+			end
+		end)
+
+		options.ClassBuff.Desaturate = true
+	end)
+
+	fw.it("glows every icon drawn, two at once", function()
+		options.ClassBuff.Glow = true
+
+		OnForever("PRIEST", function()
+			local holder = MarkOn(markFrame)
+
+			assert(ShownSlots() == 2, "both are drawn")
+
+			for index = 1, 2 do
+				local glow = holder.Slots[index].Glow
+
+				assert(glow and glow:IsShown(), "icon " .. index .. " glows")
+			end
+		end)
 	end)
 end)
 

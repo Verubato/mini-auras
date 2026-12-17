@@ -527,16 +527,11 @@ end
 ---@return string
 local function ResolveGlowType()
 	local db = GetDb()
-	local glowType = (db and db.GlowType) or "Slot Glow"
 
 	-- Aura icons render through AuraContainerDisplay, which can only use the texture-based glows
 	-- because LibCustomGlow cannot attach to AuraButtons. Kick and test icons still render here, so
 	-- clamp them to the same set and every glow stays visually consistent.
-	if not STATIC_GLOW_FIELDS[glowType] then
-		return "Slot Glow"
-	end
-
-	return glowType
+	return glowStyles:ResolveName(db and db.GlowType)
 end
 
 ---@param layerFrame table The layer frame to update glow on

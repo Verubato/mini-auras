@@ -476,9 +476,8 @@ end
 ---@return string
 local function GetGlowStyleName()
 	local db = GetDb()
-	local name = db and db.GlowType
 
-	return (name and glowStyles.Specs[name]) and name or DEFAULT_GLOW_STYLE
+	return glowStyles:ResolveName(db and db.GlowType)
 end
 
 ---Whether a caller's style differs from the instance's stored copy, with the global db values

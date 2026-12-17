@@ -770,6 +770,9 @@ local dbDefaults = {
 				-- place with a pull in it.
 				InstancesOnly = true,
 				Size = 35,
+				Glow = false,
+				-- Only an explicit false draws full colour, so a profile without the key stays grey.
+				Desaturate = true,
 				-- Top right is the corner Blizzard leaves free on a compact frame.
 				Anchor = "TOPRIGHT",
 				Offset = { X = -2, Y = -2 },
