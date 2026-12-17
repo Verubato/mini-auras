@@ -1629,6 +1629,136 @@ fw.describe("Frame Auras - the icon size measured off the frame", function()
 	end)
 end)
 
+fw.describe("Frame Auras - the icon size when only the frame's height changes", function()
+	local screenWidth, screenHeight
+
+	fw.before_each(function()
+		options.Buffs.Enabled = true
+		options.Debuffs.Enabled = true
+		partyAuras:Refresh()
+
+		screenWidth, screenHeight = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
+		_G.UIParent:SetSize(1920, 1080)
+	end)
+
+	---Builds a row at one height, then resizes the frame without touching any setting.
+	---@param newHeight number
+	---@param wake fun(frame: table)
+	---@return table frame, number before, number after, table buffDisplay, table debuffDisplay, table debuffRow
+	local function ResizeAndWake(newHeight, wake)
+		local fresh = NewRaidFrame(38)
+
+		fresh:SetSize(100, 100)
+		partyAuras:Refresh()
+		acm.tickAll(400)
+
+		local buffRow = assert(GroupRowOn(fresh, PARTY_BUFF_GROUP), "the frame got a buff row")
+		local debuffRow = assert(GroupRowOn(fresh, DEBUFF_ROLE_GROUP), "and a debuff row")
+		local before = buffRow._groups[PARTY_BUFF_GROUP].layout.elementHeight
+
+		fresh:SetSize(100, newHeight)
+		wake(fresh)
+		acm.tickAll(400)
+
+		return fresh, before, buffRow._groups[PARTY_BUFF_GROUP].layout.elementHeight,
+			assert(DisplayBehind(buffRow)), assert(DisplayBehind(debuffRow)), debuffRow
+	end
+
+	---@param fn fun()
+	local function Guarded(fn)
+		local ok, err = pcall(fn)
+
+		_G.UIParent:SetSize(screenWidth, screenHeight)
+		acm.restricted = false
+		DropRaidFrame(38)
+
+		assert(ok, err)
+	end
+
+	fw.it("resizes both rows when the frame is re-laid out with no setting changed", function()
+		Guarded(function()
+			local _, before, after, buffs, debuffs, debuffRow = ResizeAndWake(50, function(frame)
+				env.unitFrameHooks.OnUpdateVisible(frame)
+			end)
+
+			assert(before > 0 and after > 0 and after < before,
+				"the buff row followed the height down, got " .. before .. " then " .. after)
+			assert(buffs.Size == after, "and so did its display")
+
+			local lead = debuffRow._groups[DEBUFF_ROLE_GROUP].layout.elementHeight
+			local plain = debuffRow._groups[DEBUFF_GROUP].layout.elementHeight
+
+			assert(debuffs.Size == plain, "the debuff display took the new size, got " .. tostring(debuffs.Size))
+			assert(lead == plain * (debuffs:GetGroupSizeScale(DEBUFF_ROLE_GROUP) or 1),
+				"with the lead group still at its scale, got " .. tostring(lead) .. " over " .. tostring(plain))
+		end)
+	end)
+
+	fw.it("resizes the rows on a roster pass too", function()
+		Guarded(function()
+			local _, before, after = ResizeAndWake(50, function()
+				acm.lastFrameForEvent("GROUP_ROSTER_UPDATE"):TriggerEvent("GROUP_ROSTER_UPDATE")
+			end)
+
+			assert(after > 0 and after < before, "the row followed the height, got " .. before .. " then " .. after)
+		end)
+	end)
+
+	fw.it("holds the resize while styling is restricted and settles it when that lifts", function()
+		Guarded(function()
+			local fresh = NewRaidFrame(38)
+
+			fresh:SetSize(100, 100)
+			partyAuras:Refresh()
+			acm.tickAll(400)
+
+			local row = assert(GroupRowOn(fresh, PARTY_BUFF_GROUP), "the frame got a buff row")
+			local display = assert(DisplayBehind(row))
+			local before = row._groups[PARTY_BUFF_GROUP].layout.elementHeight
+
+			acm.restricted = true
+			fresh:SetSize(100, 50)
+			env.unitFrameHooks.OnUpdateVisible(fresh)
+
+			assert(display.PendingSize < display.Size, "the new size was recorded")
+			assert(row._groups[PARTY_BUFF_GROUP].layout.elementHeight == before, "the buttons held")
+
+			acm.restricted = false
+			acm.tickAll(400)
+
+			assert(row._groups[PARTY_BUFF_GROUP].layout.elementHeight < before, "and settled afterwards")
+			assert(display.Size == display.PendingSize, "the display caught up")
+		end)
+	end)
+
+	fw.it("restyles nothing for a pass at an unchanged height", function()
+		Guarded(function()
+			local fresh = NewRaidFrame(38)
+
+			fresh:SetSize(100, 100)
+			partyAuras:Refresh()
+			acm.tickAll(400)
+
+			local display = assert(DisplayBehind(assert(GroupRowOn(fresh, PARTY_BUFF_GROUP))))
+			local restyles = 0
+			local restyle = display.RestyleButtons
+
+			display.RestyleButtons = function(self, ...)
+				restyles = restyles + 1
+
+				return restyle(self, ...)
+			end
+
+			env.unitFrameHooks.OnUpdateVisible(fresh)
+			env.unitFrameHooks.OnUpdateVisible(fresh)
+
+			display.RestyleButtons = nil
+
+			fw.eq(restyles, 0, "the same height reached no restyle")
+		end)
+	end)
+end)
+
 fw.describe("Frame Auras - clearing the raid frame power bar", function()
 	fw.before_each(function()
 		options.Buffs.Enabled = false

@@ -1428,6 +1428,24 @@ local function ApplySide(display, frame, side, groupKeys)
 	AnchorSide(display, frame, side)
 end
 
+---A frame can change height with no setting moving, such as on an Edit Mode layout switch.
+---@param entry FrameAurasEntry
+local function SyncSizes(entry)
+	local frame = entry.Frame
+
+	if entry.Buffs then
+		entry.Buffs:SetIconSize(IconSize(frame, "Buffs"))
+	end
+
+	if entry.Debuffs then
+		entry.Debuffs:SetIconSize(IconSize(frame, "Debuffs"))
+	end
+
+	if entry.KickContainer then
+		SyncKickSize(entry)
+	end
+end
+
 ---Everything that depends on the settings rather than on who is on the frame. Skipped for an entry
 ---already drawn to the current ones. A raid sorting itself re-points every frame it has, and
 ---re-anchoring forty displays for settings that have not moved is the bulk of that cost.
@@ -1443,6 +1461,8 @@ local function ApplySettings(entry)
 	local powerBarInset = PowerBarInset(entry.Frame)
 
 	if entry.Generation == stamp and entry.PowerBarInset == powerBarInset then
+		SyncSizes(entry)
+
 		return
 	end
 

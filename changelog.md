@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed frame aura buff and debuff icons keeping their old size when the raid frames are resized, such as after switching Edit Mode layouts.
+
 ## 5.47.1
 
 - Fixed Blizzard's own party and raid buffs and debuffs showing alongside frame auras after switching characters.
