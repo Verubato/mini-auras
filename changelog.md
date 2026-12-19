@@ -1,14 +1,13 @@
 # Changelog
 
-## Unreleased
+## 5.48.0
 
-- Added an add box to every class page of the important auras spell list, so a custom spell can be filed under its class instead of Custom. Typing an id again on another page moves it. Every class the client has now has a page, even with no curated spells.
-- Added a Max duration setting to personal aura groups, on the Filters tab, so a group can leave out long auras. Off by default.
-- Added a Glow icons switch to the frame auras missing buff tab.
-- Added a Desaturate switch to the frame auras missing buff tab, so the missing buff icons can be drawn in full colour.
-- Added the paladin blessing mark and a Divine Spirit mark for priests on WoW Forever, and removed the shaman and evoker marks there. The marks hide while auras are secret and return afterwards.
-- Fixed frame aura buff and debuff icons keeping their old size when the raid frames are resized, such as after switching Edit Mode layouts.
-- Fixed an error in arenas with Desaturate on cooldown switched on for trinkets.
+- Added an "Add a spell" box to every class page of the important auras spell list, so custom spells can sit under their class instead of Custom.
+- Added a Max duration setting to personal auras to hide long auras.
+- Added paladin blessings and Divine Spirit to the missing buff icons on WoW Forever.
+- Added Glow icons and Desaturate switches to the missing buff icons.
+- Fixed frame aura buff and debuff icons keeping their old size after the raid frames change size.
+- Fixed an error in arenas when trinkets had Desaturate on cooldown switched on.
 
 ## 5.47.1
 

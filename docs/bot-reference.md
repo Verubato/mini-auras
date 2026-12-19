@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.47.1. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.48.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -488,7 +488,7 @@ components. Each cycles through three states: off (grey dot), required (green +)
 Applies in both tracking modes:
 
 - **Cast by**: Anyone / Me / Anyone else.
-- **Max duration (sec)**: only shows auras whose full duration is that many seconds or less. 0, the
+- **Max duration (sec)** (since 5.48.0): only shows auras whose full duration is that many seconds or less. 0, the
   default, means no limit. It tests the total duration the aura was applied with, not the time
   left, so an aura never appears late because it ran down under the limit. While a limit is set,
   auras that never expire are hidden too. Works for buffs and debuffs, in combat, on retail and WoW
@@ -709,14 +709,14 @@ Two setting groups (World/Arena/Dungeons and Raids/Battlegrounds sub-tabs):
 **Colours sub-tab.** Two swatches, **Important** (default red) and **Defensive** (default
 green), applying to both setting groups. They only take effect while the **Colours** checkbox
 is on for the setting group in question; see "Colouring rules" above. A spell added by hand in the Spells
-sub-tab's Custom section belongs to neither category, so it is drawn with the importants and
+sub-tab, on a class page or under Custom, belongs to neither category, so it is drawn with the importants and
 takes the Important colour.
 
 **Spells sub-tab.** "Specify which spells are shown on raid frames." A sidebar of
 sections: one per class, then General (classless spells such as PvP gem effects), then
 Custom. Each spell is a checkbox with its icon and ID. Some curated spells ship switched off
 and are an explicit opt-in. Custom spells are added with the "Add a spell"
-picker, which sits on every page except General. It suggests up to eight matches as you type a name
+picker, which since 5.48.0 sits on every page except General. It suggests up to eight matches as you type a name
 and still takes a whole id nothing matched. An id added on a class page is listed on that page, and
 one added on Custom is listed under Custom. Typing the id again on another page moves it. Every
 class the client has gets a page, even with no curated spells. A custom spell has a cross button on
@@ -822,12 +822,12 @@ row always narrows it, whatever that switch is set to.
 
 **Missing Buff sub-tab.** Marks a party or raid frame whose member is missing a group buff your
 class brings (Mark of the Wild, Blessing of the Bronze, Arcane Intellect, Power Word: Fortitude,
-Skyfury, and Battle Shout). The mark is the buff's own icon, drained of colour unless Desaturate is off, shipping in the
-frame's top right corner. Unlike the two rows above it, this also reaches the standard party
+Skyfury, and Battle Shout). The mark is the buff's own icon, drained of colour unless Desaturate is
+off, shipping in the frame's top right corner. Unlike the two rows above it, this also reaches the standard party
 frames, since it adds a mark rather than replacing anything. A class that brings no group buff
 sees a line saying so and nothing to configure.
 
-On WoW Forever the list differs. Shamans and evokers have no buff there. A paladin is marked when a
+On WoW Forever the list differs since 5.48.0. Shamans and evokers have no buff there. A paladin is marked when a
 member has none of Blessing of Kings, Wisdom, or Might, counting the Greater versions and every
 rank, and a priest is marked for Power Word: Fortitude and Divine Spirit (with Prayer of Spirit)
 separately. Only buffs the character has learned are marked. A class with two missing buffs draws
@@ -842,7 +842,8 @@ PvP matches, so the marks hide there and come back when the restriction lifts.
 - **Glow icons** (off) - a glow around every missing buff icon, in the global glow style chosen on
   the Miscellaneous page.
 - Icon size 15-50 (percent of the frame's height, default 35), plus the same Anchor and Offset X/Y
-  controls the two rows carry. No Grow setting: marks drawn side by side pack inward from a corner anchor and stay centred on a centre anchor.
+  controls the two rows carry. No Grow setting: marks drawn side by side pack inward from a corner
+  anchor and stay centred on a centre anchor.
 
 The held-back target and focus part has icon size 12-40 px (default 22), max icons 1-12 (default
 6), icons per row 1-12 (default 6), and font scale 0.5-2.0 (default 1.0).
@@ -1220,7 +1221,7 @@ party frames. Trinket data comes from the C_PvP API, not from auras.
 | Show border | on/off | off |
 | Colour | swatch | white |
 | Hide swipe | on/off (the global Disable Swipe still wins) | off |
-| Desaturate on cooldown | on/off (grey while the trinket is on cooldown) | off |
+| Desaturate on cooldown | on/off (grey while the trinket is on cooldown; threw a Lua error in arenas before 5.48.0) | off |
 | Icon Size | 10-100 | 40 |
 | Font Scale | 0.5-2.0, step 0.05 | 1.0 |
 | Anchor | LEFT / RIGHT (since 5.47.0) | LEFT |
@@ -1432,7 +1433,8 @@ earlier versions left out there, and Personal Auras groups offer the All ranks c
 only: Combustion, Arcane Power, Ice Barrier, Ice Block, Berserk, Templar's Bulwark, Blade Flurry,
 Rage of the Farseer, Death Wish, and Sweeping Strikes. Frame Auras buffs and the missing class
 buff mark match every rank of a spell there, and the mark also counts the single-target and
-group halves of Fortitude, Mark of the Wild, and Arcane Intellect as the same buff. Since 5.47.0
+group halves of a buff as the same buff. Since 5.48.0 it covers paladin blessings and Divine Spirit
+there, and hides in combat, encounters, and PvP matches. Since 5.47.0
 crowd control, defensive, and important auras match every rank of a spell there too, and the
 kick lockouts and Ally Kicks cooldowns use Classic values: Kick 5s lockout / 10s cooldown,
 Pummel 4/10, Shield Bash 6/12, Counterspell 10/30, Earth Shock 2/6, and Spell Lock 8/24.
@@ -1606,13 +1608,19 @@ Battlegrounds unticked on the Enable in row, Blizzard's rows also return in thos
 Before 5.47.1 the rows could come back after switching characters until the switch was flipped off
 and on again; update the addon.
 
+**"Frame aura icons don't resize with the raid frames."** Before 5.48.0 the buff and debuff icons
+kept their old size when only the frame's height changed, such as after an Edit Mode layout switch,
+until a reload or a settings change. Update the addon.
+
 **"The frame aura buff row is empty."** Both **Filtered** and **Mine** ship on, so the row starts as
 your own tracked heal-over-times and shields. Turn Filtered off for every buff the other switches
 allow, and add the spell in Frame Auras > Spells > Custom to keep the whitelist.
 
 **"The missing buff mark never shows."** **Instances only** ships on, so the mark waits for an
-instance. A class that brings no group buff (anything but
-druid, evoker, mage, priest, shaman, and warrior) has nothing to mark, and its Missing Buff tab
+instance. On WoW Forever it also hides in combat, encounters, and PvP matches, because the client
+keeps those buffs secret then. A class that brings no group buff (on retail, anything but druid,
+evoker, mage, priest, shaman, and warrior, and on WoW Forever, anything but druid, mage, paladin,
+priest, and warrior) has nothing to mark, and its Missing Buff tab
 says so. Mage and warrior were missing from that list before 5.25.0, and the mark did not show
 inside an arena at all.
 
