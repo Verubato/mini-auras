@@ -1251,7 +1251,12 @@ function M:SetSlot(slotIndex, options)
 	end
 	-- The frame hides itself when the duration is zero or expired, so IsShown() only answers the
 	-- "on cooldown" question once the cooldown has been set.
-	layer.Icon:SetDesaturated(options.Desaturate and layer.Cooldown:IsShown() or false)
+	if options.Desaturate then
+		-- Secret while the duration is, so it can be passed on but never tested.
+		layer.Icon:SetDesaturated(layer.Cooldown:IsShown())
+	else
+		layer.Icon:SetDesaturated(false)
+	end
 
 	if options.ChargeText then
 		if not layer.ChargeText then

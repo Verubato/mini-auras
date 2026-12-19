@@ -72,6 +72,20 @@ fw.describe("IconSlotContainer - desaturating on cooldown", function()
 		fw.eq(layer.Icon._lastArgs.SetDesaturated[1], true, "grey while on cooldown")
 	end)
 
+	-- A nil answer comes out as false if the code falls back on it, which a stand-in secret cannot
+	-- show.
+	fw.it("hands the cooldown's answer over untested, since it is secret in an arena", function()
+		local container, layer = RunningSlot({ Desaturate = true })
+
+		layer.Cooldown.IsShown = function()
+			return nil
+		end
+
+		container:SetSlot(1, { Texture = ICON, DurationObject = Duration(), Desaturate = true })
+
+		fw.eq(layer.Icon._lastArgs.SetDesaturated[1], nil, "the answer arrives as it was given")
+	end)
+
 	fw.it("leaves the icon alone without the option", function()
 		local _, layer = RunningSlot({})
 

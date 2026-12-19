@@ -8,6 +8,7 @@
 - Added a Desaturate switch to the frame auras missing buff tab, so the missing buff icons can be drawn in full colour.
 - Added the paladin blessing mark and a Divine Spirit mark for priests on WoW Forever, and removed the shaman and evoker marks there. The marks hide while auras are secret and return afterwards.
 - Fixed frame aura buff and debuff icons keeping their old size when the raid frames are resized, such as after switching Edit Mode layouts.
+- Fixed an error in arenas with Desaturate on cooldown switched on for trinkets.
 
 ## 5.47.1
 
