@@ -220,6 +220,71 @@ fw.describe("Personal auras page - typing a group's offset", function()
 	end)
 end)
 
+fw.describe("Personal auras page - typing a group's duration limit", function()
+	---The only edit box on the page labelled as the limit, found by the point its label gives it.
+	---@return table?
+	local function DurationBox()
+		for _, frame in ipairs(WowMock.Frames) do
+			if frame:IsObjectType("EditBox") then
+				local _, label = frame:GetPoint(1)
+
+				if type(label) == "table" and label.GetText and label:GetText() == "Max duration (sec)" then
+					return frame
+				end
+			end
+		end
+
+		return nil
+	end
+
+	---Types the way the client reports it, with no enter.
+	---@param box table
+	---@param text string
+	local function TypeLimit(box, text)
+		box:SetText(text)
+		box:GetScript("OnTextChanged")(box, true)
+	end
+
+	fw.it("shows the group's limit, writes a new one, and clears it when emptied", function()
+		local addon, group = LoadWithGroup({ 45438 })
+
+		group.MaxDuration = 30
+		ShowPage(addon, group)
+
+		local box = assert(DurationBox(), "the limit has a box")
+
+		fw.eq(box:GetText(), "30", "it shows the stored limit")
+
+		TypeLimit(box, "60")
+		fw.eq(group.MaxDuration, 60, "what was typed reaches the group")
+
+		TypeLimit(box, "")
+		box:GetScript("OnEnterPressed")(box)
+		fw.eq(group.MaxDuration, 0, "an empty box is no limit")
+		fw.eq(box:GetText(), "0", "and the box says so")
+	end)
+
+	fw.it("keeps a limit typed without enter on the group it was typed for", function()
+		local addon, group = LoadWithGroup({ 45438 })
+		local groups = addon.Modules.PersonalAuras.Groups
+		local options = addon.Framework:GetSavedVars().Modules.PersonalAuras
+		local other = groups:Normalise(groups:NewGroup(options, "Other"))
+
+		options.Groups[2] = other
+		ShowPage(addon, group)
+
+		local box = assert(DurationBox(), "the limit has a box")
+
+		TypeLimit(box, "60")
+		-- The order the client can run them in: the selection moves, then the old focus drops.
+		addon.Config.PersonalAurasUI.SelectedId = other.Id
+		box:GetScript("OnEditFocusLost")(box)
+
+		fw.eq(group.MaxDuration, 60, "the first group keeps what was typed")
+		fw.eq(other.MaxDuration, 0, "and the second is left alone")
+	end)
+end)
+
 fw.describe("Personal auras page - controls inside a tab", function()
 	-- Every control registers for refresh against its parent, so the ones inside a tab are on
 	-- the tab's list, not the editor's. Refreshing only the editor left them showing the values
@@ -1322,6 +1387,17 @@ fw.describe("Personal auras page - importing a group and its all ranks flag", fu
 		local imported = ImportGroup({ Unit = "player", Spells = { 774 }, AllRanks = true })
 
 		fw.eq(imported.AllRanks, true, "the author's choice survives")
+	end)
+end)
+
+fw.describe("Personal auras page - importing a group and its duration limit", function()
+	fw.it("leaves it off for a string exported before the setting existed", function()
+		fw.eq(ImportGroup({ Unit = "player", Spells = { 774 } }).MaxDuration, 0, "no key means no limit")
+	end)
+
+	fw.it("keeps the one the string carried", function()
+		fw.eq(ImportGroup({ Unit = "player", Spells = { 774 }, MaxDuration = 60 }).MaxDuration, 60,
+			"the author's limit survives")
 	end)
 end)
 

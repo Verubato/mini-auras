@@ -460,6 +460,8 @@ L:RegisterLocale("ruRU", function() return {
 	["Crowd control"] = "Контроль",
 	["Cast by a boss"] = "Наложено боссом",
 	["Cast by"] = "Наложил",
+	["Max duration (sec)"] = "Макс. длительность (сек)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Показывает только ауры, полная длительность которых не превышает это число секунд. Бессрочные ауры тоже скрываются. 0 отключает ограничение.",
 	["Cancelable"] = "Можно отменить",
 	["Aura filters"] = "Фильтры эффектов",
 	["Applied by me"] = "Наложено мной",

@@ -488,6 +488,13 @@ components. Each cycles through three states: off (grey dot), required (green +)
 Applies in both tracking modes:
 
 - **Cast by**: Anyone / Me / Anyone else.
+- **Max duration (sec)**: only shows auras whose full duration is that many seconds or less. 0, the
+  default, means no limit. It tests the total duration the aura was applied with, not the time
+  left, so an aura never appears late because it ran down under the limit. While a limit is set,
+  auras that never expire are hidden too. Works for buffs and debuffs, in combat, on retail and WoW
+  Forever. The game offers no minimum. Example: to show Arcane Blast (18 seconds) and not Boosted
+  Rest (an hour), use Aura filters mode on Self with Debuff and set it to 60. Sounds ignore this
+  limit, like every other filter on this tab, so a sound can play for an aura the group hides.
 - Aura flag tri-states (off / required / forbidden), same three-state control:
 
 | UI label | Engine flag |
@@ -1509,11 +1516,14 @@ side (buffs show only while friendly, debuffs only while hostile); (6) the group
 Enabled toggle is off; (7) it is a Texture group whose art was cleared with the browser's
 Reset button, so there is nothing to draw; (8) its **Show when** is In combat or Out of combat and
 the player is in the other state, which holds the whole group back, sounds included; (9) its
-**For spec** list does not name the player's current spec, which holds it back the same way.
+**For spec** list does not name the player's current spec, which holds it back the same way; (10) its
+**Max duration** is shorter than the aura's full duration, or the aura never expires, which any
+limit hides.
 
 **"A personal aura tracking a permanent buff never shows."** Fixed in 5.15.0, where a spell-ID
 group no longer hides an aura that runs forever. On an older version the group works for timed
-auras and stays blank for permanent ones; update the addon.
+auras and stays blank for permanent ones; update the addon. Otherwise check the group's **Max
+duration** on the Filters tab, since any limit hides permanent auras. Set it to 0.
 
 **"A texture aura shows nothing / shows a black box."** Nothing drawn usually means the art was
 cleared (Reset in the texture browser); pick one again. A black box means **Additive** is off:

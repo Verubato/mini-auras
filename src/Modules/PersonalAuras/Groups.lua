@@ -91,6 +91,9 @@ local PREVIEW_ICONS = 3
 -- Anything above this is a corrupt or hostile import rather than a configuration.
 local MAX_SPELLS_PER_GROUP = 200
 
+-- A day in seconds, longer than any duration worth filtering on.
+local MAX_DURATION_LIMIT = 86400
+
 -- Filter string components a group can require or forbid, in the order the options page lists
 -- them. Helpful and harmful are excluded, since AuraType already carries that.
 local FILTER_COMPONENTS = {
@@ -239,6 +242,7 @@ M.StrataAuto = STRATA_AUTO
 M.StrataOptions = STRATA_OPTIONS
 M.MaxSpells = MAX_SPELLS_PER_GROUP
 M.MaxIcons = MAX_ICONS
+M.MaxDurationLimit = MAX_DURATION_LIMIT
 M.PreviewIcons = PREVIEW_ICONS
 M.MinIconSize = MIN_ICON_SIZE
 M.MaxIconSize = MAX_ICON_SIZE
@@ -538,6 +542,8 @@ function M:Normalise(group)
 		and BY_FILTERS or BY_SPELLS
 	group.Caster = (group.Caster == CASTER_MINE or group.Caster == CASTER_OTHERS)
 		and group.Caster or CASTER_ANY
+	-- Zero is no limit, which is also what a group saved before the setting existed gets.
+	group.MaxDuration = Clamped(group.MaxDuration, 0, 0, M.MaxDurationLimit)
 	group.Sort = (group.Sort == SORT_LONGEST or group.Sort == SORT_SHORTEST)
 		and group.Sort or SORT_OLDEST
 	group.ShowWhen = (group.ShowWhen == SHOW_WHEN.InCombat
@@ -739,8 +745,8 @@ function M:HasSound(group)
 end
 
 ---Whether the group's filters reach further than its sounds can. The engine plays a sound per
----(unit, spell id) with nothing in the registration to say who cast the aura, so a caster or
----flag narrowing shapes the display and is ignored by the sound.
+---(unit, spell id) with nothing else in the registration, so a caster, duration or flag narrowing
+---shapes the display and is ignored by the sound.
 ---@param group PersonalAuraGroup
 ---@return boolean
 function M:SoundIgnoresFilters(group)
@@ -757,7 +763,7 @@ function M:SoundIgnoresFilters(group)
 		return false
 	end
 
-	if group.Caster ~= CASTER_ANY then
+	if group.Caster ~= CASTER_ANY or group.MaxDuration > 0 then
 		return true
 	end
 
@@ -1272,6 +1278,11 @@ function M:BuildFilters(group)
 		end
 	end
 
+	-- Any value here, zero included, also hides the auras that never expire.
+	if group.MaxDuration > 0 then
+		filters.maxDuration = group.MaxDuration
+	end
+
 	return filters
 end
 
@@ -1303,6 +1314,7 @@ function M:GetFilterGeneration(group)
 	filterStamp:Add(group.AllRanks)
 	filterStamp:Add(M:BuildFilterString(group))
 	filterStamp:Add(group.Sort)
+	filterStamp:Add(group.MaxDuration)
 
 	local spells = group.Spells
 
@@ -1345,6 +1357,7 @@ end
 ---@field Filters table<string, string> Filter component to "REQUIRE"|"FORBID". Filter mode only.
 ---@field Candidates table<string, string> Aura flag to "REQUIRE"|"FORBID", applied in both modes.
 ---@field Caster string "ANY"|"MINE"|"OTHERS"
+---@field MaxDuration number Longest full duration shown, in seconds, applied in both modes. Zero is no limit.
 ---@field Sort string "OLDEST"|"LONGEST"|"SHORTEST"
 ---@field ShowWhen string "ALWAYS"|"INCOMBAT"|"OUTOFCOMBAT"
 ---@field Specs table<number, boolean>? Spec ids the group is limited to; absent means every spec.

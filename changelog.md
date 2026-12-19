@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added an add box to every class page of the important auras spell list, so a custom spell can be filed under its class instead of Custom. Typing an id again on another page moves it. Every class the client has now has a page, even with no curated spells.
+- Added a Max duration setting to personal aura groups, on the Filters tab, so a group can leave out long auras. Off by default.
 - Added a Glow icons switch to the frame auras missing buff tab.
 - Added a Desaturate switch to the frame auras missing buff tab, so the missing buff icons can be drawn in full colour.
 - Added the paladin blessing mark and a Divine Spirit mark for priests on WoW Forever, and removed the shaman and evoker marks there. The marks hide while auras are secret and return afterwards.

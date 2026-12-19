@@ -460,6 +460,8 @@ L:RegisterLocale("zhCN", function() return {
 	["Crowd control"] = "控制效果",
 	["Cast by a boss"] = "由首领施放",
 	["Cast by"] = "施法者",
+	["Max duration (sec)"] = "最长持续时间（秒）",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "仅显示总持续时间不超过该秒数的光环。永不过期的光环也会被隐藏。0 表示不限制。",
 	["Cancelable"] = "可取消",
 	["Aura filters"] = "光环筛选",
 	["Applied by me"] = "由我施加",

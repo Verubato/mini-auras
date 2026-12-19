@@ -460,6 +460,8 @@ L:RegisterLocale("koKR", function() return {
 	["Crowd control"] = "군중 제어",
 	["Cast by a boss"] = "우두머리가 시전",
 	["Cast by"] = "시전자",
+	["Max duration (sec)"] = "최대 지속시간 (초)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "전체 지속시간이 입력한 초 이하인 오라만 표시합니다. 만료되지 않는 오라도 숨겨집니다. 0이면 제한이 꺼집니다.",
 	["Cancelable"] = "취소 가능",
 	["Aura filters"] = "효과 필터",
 	["Applied by me"] = "내가 적용함",

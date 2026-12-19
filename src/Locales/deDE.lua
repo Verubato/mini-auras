@@ -460,6 +460,8 @@ L:RegisterLocale("deDE", function() return {
 	["Crowd control"] = "Kontrollverlust",
 	["Cast by a boss"] = "Von einem Boss gewirkt",
 	["Cast by"] = "Gewirkt von",
+	["Max duration (sec)"] = "Max. Dauer (Sek.)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Zeigt nur Auren, deren volle Dauer höchstens so viele Sekunden beträgt. Auren, die nie ablaufen, werden ebenfalls ausgeblendet. 0 schaltet die Grenze aus.",
 	["Cancelable"] = "Abbrechbar",
 	["Aura filters"] = "Aurafilter",
 	["Applied by me"] = "Von mir angewendet",

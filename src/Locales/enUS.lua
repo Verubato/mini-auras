@@ -461,6 +461,8 @@ L:SetDefaultStrings({
 	["Crowd control"] = "Crowd control",
 	["Cast by a boss"] = "Cast by a boss",
 	["Cast by"] = "Cast by",
+	["Max duration (sec)"] = "Max duration (sec)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off.",
 	["Cancelable"] = "Cancelable",
 	["Aura filters"] = "Aura filters",
 	["Applied by me"] = "Applied by me",

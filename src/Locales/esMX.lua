@@ -461,6 +461,8 @@ L:RegisterLocale("esMX", function() return {
 	["Crowd control"] = "Control de masas",
 	["Cast by a boss"] = "Lanzada por un jefe",
 	["Cast by"] = "Lanzada por",
+	["Max duration (sec)"] = "Duración máx. (s)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Solo muestra auras cuya duración total no supere este número de segundos. También se ocultan las auras que nunca caducan. 0 desactiva el límite.",
 	["Cancelable"] = "Cancelable",
 	["Aura filters"] = "Filtros de aura",
 	["Applied by me"] = "Aplicada por mí",

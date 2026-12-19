@@ -458,6 +458,8 @@ L:RegisterLocale("ptBR", function() return {
 	["Crowd control"] = "Controle de grupo",
 	["Cast by a boss"] = "Conjurada por um chefe",
 	["Cast by"] = "Conjurada por",
+	["Max duration (sec)"] = "Duração máx. (s)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Mostra apenas auras cuja duração total seja de até este número de segundos. Auras que nunca expiram também são ocultadas. 0 desativa o limite.",
 	["Cancelable"] = "Cancelável",
 	["Aura filters"] = "Filtros de aura",
 	["Applied by me"] = "Aplicada por mim",

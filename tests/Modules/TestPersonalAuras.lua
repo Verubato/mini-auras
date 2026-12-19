@@ -2518,7 +2518,7 @@ fw.describe("PersonalAuras - candidate filters", function()
 		assert(filters.isPriorityAura == nil, "an untouched flag is absent, not false")
 	end)
 
-	fw.it("never caps the duration, so a permanent tracked buff still shows", function()
+	fw.it("sends no duration limit by default, so a permanent tracked buff still shows", function()
 		-- Any maxDuration also drops auras with no duration at all, which cost people their
 		-- permanent buffs.
 		local bySpells = groups:Normalise({ Spells = { ICE_BLOCK } })
@@ -2526,6 +2526,70 @@ fw.describe("PersonalAuras - candidate filters", function()
 
 		assert(groups:BuildFilters(bySpells).maxDuration == nil, "a spell list keeps permanents")
 		assert(groups:BuildFilters(byFilter).maxDuration == nil, "so does a filter group")
+	end)
+
+	fw.it("sends a duration limit whichever way the group tracks", function()
+		local bySpells = groups:Normalise({ Spells = { ICE_BLOCK }, MaxDuration = 60 })
+		local byFilter = groups:Normalise({
+			TrackingMode = groups.TrackingMode.Filters,
+			Candidates = { isBossAura = "FORBID" },
+			MaxDuration = 60,
+		})
+		local spellFilters, flagFilters = groups:BuildFilters(bySpells), groups:BuildFilters(byFilter)
+
+		assert(spellFilters.maxDuration == 60, "a spell list is capped")
+		assert(spellFilters.includeSpellIDs[ICE_BLOCK], "and keeps its ids")
+		assert(flagFilters.maxDuration == 60, "a filter group is capped")
+		assert(flagFilters.isBossAura == false, "and keeps its flags")
+	end)
+
+	fw.it("starts without a limit and cleans up a bad one", function()
+		assert(groups:Normalise({}).MaxDuration == 0, "off by default")
+		assert(groups:Normalise({ MaxDuration = "soon" }).MaxDuration == 0, "text is no limit")
+		assert(groups:Normalise({ MaxDuration = -5 }).MaxDuration == 0, "nor is a negative")
+		assert(groups:Normalise({ MaxDuration = 1e9 }).MaxDuration == groups.MaxDurationLimit,
+			"and the top is capped")
+	end)
+
+	fw.it("hides an hour long debuff and keeps an 18 second one, live and after a change", function()
+		---The engine's own maxDuration rule, which the container mock does not run.
+		local function Shows(filters, duration)
+			local limit = filters.maxDuration
+
+			return limit == nil or (duration <= limit and duration ~= 0)
+		end
+
+		ClearGroups()
+
+		local group = AddGroup({
+			Unit = "player",
+			AuraType = "HARMFUL",
+			TrackingMode = groups.TrackingMode.Filters,
+		})
+
+		module:Refresh()
+
+		local container = assert(ContainerFor("player"), "the group is on screen")
+
+		local function LiveFilters()
+			return container._groups.harmful.candidateFilters
+		end
+
+		assert(Budget(container, "harmful") > 0, "debuffs on yourself are allowed in this mode")
+		assert(Shows(LiveFilters(), 3600), "both show without a limit")
+
+		group.MaxDuration = 60
+		module:Refresh()
+
+		assert(Shows(LiveFilters(), 18), "the short debuff still shows")
+		assert(not Shows(LiveFilters(), 3600), "the hour long one does not")
+
+		group.MaxDuration = 0
+		module:Refresh()
+
+		assert(Shows(LiveFilters(), 3600), "taking the limit off brings it back")
+
+		ClearGroups()
 	end)
 
 	fw.it("applies the flags whichever way the group tracks", function()
@@ -3589,6 +3653,16 @@ fw.describe("PersonalAuras - filters the sound cannot honour", function()
 		})
 
 		assert(groups:SoundIgnoresFilters(group), "a flag is no more reachable than the caster")
+	end)
+
+	fw.it("says so for a duration limit", function()
+		local group = groups:Normalise({
+			Spells = { ICE_BLOCK },
+			MaxDuration = 60,
+			Sound = { Applied = "Sonar", Channel = "Master" },
+		})
+
+		assert(groups:SoundIgnoresFilters(group), "the sound plays however long the aura lasts")
 	end)
 
 	fw.it("stays quiet about a group whose filters the sound already matches", function()

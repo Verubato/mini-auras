@@ -458,6 +458,8 @@ L:RegisterLocale("itIT", function() return {
 	["Crowd control"] = "Controllo di massa",
 	["Cast by a boss"] = "Lanciata da un boss",
 	["Cast by"] = "Lanciata da",
+	["Max duration (sec)"] = "Durata max (sec)",
+	["Only shows auras whose full duration is this many seconds or less. Auras that never expire are hidden too. 0 turns the limit off."] = "Mostra solo le aure la cui durata totale non supera questo numero di secondi. Vengono nascoste anche le aure che non scadono mai. 0 disattiva il limite.",
 	["Cancelable"] = "Annullabile",
 	["Aura filters"] = "Filtri aura",
 	["Applied by me"] = "Applicata da me",
