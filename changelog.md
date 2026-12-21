@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Party frame icons now refresh whenever ElvUI shows, hides, or reassigns a party or raid frame. This should help with icons missing in the first round of Solo Shuffle.
+
 ## 5.48.0
 
 - Added an "Add a spell" box to every class page of the important auras spell list, so custom spells can sit under their class instead of Custom.

@@ -566,6 +566,7 @@ function M.build()
 			return false
 		end,
 		HookCellSpotlightVisibility = function() end,
+		HookElvUIVisibility = function() end,
 		HookNDuiVisibility = function() end,
 		HookUUFPinnedVisibility = function() end,
 		-- Mirrors the real helper's surface. The frame addon globals it hooks do not exist here, so

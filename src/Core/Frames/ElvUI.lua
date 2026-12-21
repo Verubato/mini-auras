@@ -1,9 +1,54 @@
 local _, addon = ...
 local M = addon.Core.Frames
+local moduleUtil = addon.Utils.ModuleUtil
 -- Two, because the subgroup walk below is nested inside the group walk.
 local groupScratch = {}
 local childScratch = {}
 local seen = {}
+local callbacks = {}
+-- Button -> the unit it last reported, or false before it has one.
+local hookedUnits = {}
+local installed = false
+
+-- Coalesced because a header shows and re-points all of its buttons in one go.
+local QueueNotify = moduleUtil:Coalesced(function()
+	for _, callback in ipairs(callbacks) do
+		callback()
+	end
+end)
+
+---@param button table
+---@param name string
+---@param value any
+local function OnAttributeChanged(button, name, value)
+	-- A header writes the unit again on every update, moved or not.
+	if name ~= "unit" or hookedUnits[button] == (value or false) then
+		return
+	end
+
+	hookedUnits[button] = value or false
+	QueueNotify()
+end
+
+---Hooks one oUF frame if it is a group header's button. The same callback hands over nameplates
+---and the player's own frames, which no group module anchors to.
+---@param frame table
+local function HookButton(frame)
+	if frame.isNameplate or hookedUnits[frame] ~= nil then
+		return
+	end
+
+	local header = frame:GetParent()
+
+	if not header or not header.GetAttribute or not header:GetAttribute("oUF-headerType") then
+		return
+	end
+
+	hookedUnits[frame] = frame:GetAttribute("unit") or false
+	frame:HookScript("OnShow", QueueNotify)
+	frame:HookScript("OnHide", QueueNotify)
+	frame:HookScript("OnAttributeChanged", OnAttributeChanged)
+end
 
 ---Appends a secure header's unit buttons, read from the child1..childN attributes the header
 ---publishes. ElvUI reads its own buttons this way rather than from GetChildren, and unlike
@@ -75,4 +120,37 @@ function M:ElvUIFrames(visibleOnly, frames)
 			end
 		end
 	end
+end
+
+---Registers a callback for ElvUI's group buttons coming, going, or changing unit. A state driver
+---shows them, and it can run after the roster refresh has already looked.
+---
+---Cannot be taken back off, so the callback must gate itself on its module being enabled.
+---@param callback fun()
+function M:HookElvUIVisibility(callback)
+	if not ElvUI then
+		return
+	end
+
+	callbacks[#callbacks + 1] = callback
+
+	if installed then
+		return
+	end
+
+	---@diagnostic disable-next-line: deprecated
+	local success, E = pcall(unpack, ElvUI)
+	local oUF = success and E and E.oUF
+
+	if not oUF or not oUF.RegisterInitCallback then
+		return
+	end
+
+	installed = true
+
+	for _, frame in ipairs(oUF.objects or {}) do
+		HookButton(frame)
+	end
+
+	oUF:RegisterInitCallback(HookButton)
 end

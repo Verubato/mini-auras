@@ -48,6 +48,7 @@ local testFiles = {
     "tests/Core/TestFrames.lua",
     "tests/Core/TestSweep.lua",
     "tests/Core/TestPool.lua",
+    "tests/Core/TestElvUIFrames.lua",
     "tests/Core/TestUUFFrames.lua",
     "tests/Core/TestPositionEditor.lua",
     "tests/Core/TestPixels.lua",
