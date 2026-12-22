@@ -153,6 +153,110 @@ fw.describe("AuraContainerDisplay - creation", function()
 	end)
 end)
 
+fw.describe("AuraContainerDisplay - the call before the groups", function()
+	fw.before_each(acm.reset)
+
+	fw.it("hands over the container once, while it has no groups", function()
+		local calls, given, groups = 0, nil, nil
+
+		local instance = display:New(_G.UIParent, "target", {
+			{ Key = "icons", FilterString = "HARMFUL", MaxIcons = 2 },
+			{ Key = "more", FilterString = "HELPFUL", MaxIcons = 2 },
+		}, 30, 2, "Test", {
+			BeforeGroups = function(container)
+				calls = calls + 1
+				given = container
+				groups = next(container._groups)
+			end,
+		})
+
+		fw.eq(calls, 1)
+		assert(given == instance.Frame, "the display's own container")
+		fw.eq(groups, nil, "nothing is declared on it yet")
+		assert(instance.Frame._groups.icons and instance.Frame._groups.more, "both come after")
+	end)
+end)
+
+fw.describe("AuraContainerDisplay - spacer groups", function()
+	fw.before_each(acm.reset)
+
+	local function newSpaced()
+		return display:New(_G.UIParent, "target", {
+			-- Declared first to prove the spacer goes last wherever it is declared.
+			{ Key = "gap", FilterString = "HARMFUL", MaxIcons = 1, Spacer = 6 },
+			{ Key = "icons", FilterString = "HARMFUL", MaxIcons = 8 },
+		}, 30, 2, "Test", { PerLine = 3 })
+	end
+
+	---@param count number
+	---@return table[]
+	local function debuffs(count)
+		local auras = {}
+
+		for index = 1, count do
+			auras[index] = {}
+		end
+
+		return auras
+	end
+
+	fw.it("lengthens the container only while an aura matches", function()
+		local instance = newSpaced()
+
+		fw.eq(acm.flowLayout(instance.Frame, debuffs(0)).Height, 1, "an empty row takes no room")
+		fw.eq(acm.flowLayout(instance.Frame, debuffs(1)).Height, 30 + 6, "one line and the spacer")
+		fw.eq(acm.flowLayout(instance.Frame, debuffs(4)).Height, 30 + 2 + 30 + 6, "two lines and the spacer")
+
+		instance:ApplyConfig(40, 2, { Glow = false })
+
+		fw.eq(acm.flowLayout(instance.Frame, debuffs(1)).Height, 40 + 6, "a resize leaves the spacer alone")
+	end)
+
+	fw.it("stays unseen and out of the mouse's way through every restyle", function()
+		local instance = newSpaced()
+		local buttons = instance.Frame._groups.gap.buttons
+
+		instance:ApplyConfig(40, 4, { Glow = true, ShowTooltips = false, Border = true })
+		instance:ApplyConfig(40, 4, { Glow = true, ShowTooltips = true, Border = true })
+
+		assert(instance.Frame._groups.icons.buttons[1]._mouseEnabled, "the icons do take the mouse")
+		assert(#buttons > 0, "the spacer has buttons")
+
+		for _, button in ipairs(buttons) do
+			fw.eq(button._alpha, 0)
+			fw.eq(button._mouseEnabled, false)
+			fw.eq(button:GetWidth(), 1)
+			fw.eq(button:GetHeight(), 1)
+			fw.eq(button:GetNumRegions(), 0, "nothing is drawn on it")
+			fw.eq(instance.ButtonWidgets[button], nil, "and nothing is there to restyle")
+		end
+	end)
+end)
+
+fw.describe("AuraContainerDisplay - a pixel limit on a line", function()
+	fw.before_each(acm.reset)
+
+	fw.it("takes the narrower of the count and the limit", function()
+		local instance = display:New(_G.UIParent, "target", {
+			{ Key = "icons", FilterString = "HARMFUL", MaxIcons = 8 },
+		}, 30, 2, "Test", { PerLine = 3 })
+
+		fw.eq(instance.Frame._flowMaxLineSize, 96)
+
+		instance:SetLineWidth(70)
+		fw.eq(instance.Frame._flowMaxLineSize, 70)
+
+		instance:ApplyConfig(20, 2, { Glow = false })
+		fw.eq(instance.Frame._flowMaxLineSize, 66, "three smaller icons now end sooner")
+
+		instance:SetPerLine(nil)
+		fw.eq(instance.Frame._flowMaxLineSize, 70, "with no count the limit stands alone")
+
+		instance:SetLineWidth(nil)
+		fw.eq(instance.Frame._flowMaxLineSize, math.huge, "and with neither the row never wraps")
+	end)
+end)
+
 fw.describe("AuraContainerDisplay - SetStyle signature", function()
 	fw.before_each(function()
 		acm.reset()

@@ -27,6 +27,9 @@ local FRIEND_BUFF_GROUP = "TargetFriendBuffs"
 local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
 local ENEMY_BUFF_GROUP = "TargetEnemyBuffs"
 local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
+-- Filled whenever its row draws anything, so an empty row leaves no gap.
+local DEBUFF_SPACER_GROUP = "TargetDebuffSpacer"
+local BUFF_SPACER_GROUP = "TargetBuffSpacer"
 local OTHER_GROUPS = { OTHER_DEBUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
 -- Opposites, so an aura lands in one of a pair as long as the engine can tell who cast it.
 local MY_DEBUFF_FILTER = "HARMFUL|PLAYER"
@@ -49,11 +52,18 @@ local ROW_X = 5
 local ROW_Y = 9
 local MIRRORED_ROW_Y = -6
 -- The cast bar normally sits where the auras now are, so it follows the lower row instead. It is
--- indented further than the rows are, the way Blizzard draws it.
-local CASTBAR_X = 18
-local CASTBAR_Y = -5
+-- indented further than the rows are, which lines its spell icon up with theirs.
+local CASTBAR_X = 21
 -- Where the client itself puts the bar below its aura container.
+local CASTBAR_STOCK_X = 18
 local CASTBAR_STOCK_Y = -10
+-- Enough to absorb rounding in an offset the client hands back.
+local CASTBAR_TOLERANCE = 0.5
+-- Puts a bar held under target of target where the client has it there, on both frame sizes.
+local TOT_BAR_GAP = 7
+-- The client's spot beside target of target leaves room for two lines of its own icons.
+local STOCK_ICON_SIZE = 21
+local TOT_LINES = 2
 local MASQUE_GROUP = "Target & Focus"
 -- What a profile written before a key existed falls back to.
 local DEFAULT_SIZE = 21
@@ -64,6 +74,8 @@ local DEFAULT_MAX_ICONS = 16
 local DEFAULT_TOT_ROW_WIDTH = 101
 -- A 21 pixel icon leaves a count of eight points at the shared ratio.
 local STACK_COEFFICIENT = 0.4
+-- Everything that moves or resizes a frame. Edit Mode keeps the client's own calls under the Base names.
+local MOVE_METHODS = { "SetPoint", "SetPointBase", "SetScale", "SetScaleBase", "StopMovingOrSizing" }
 local DEFAULT_PURGE_COLOR = { R = 0.35, G = 0.7, B = 1 }
 -- The two frames this stands in for, by the global the client publishes them under.
 local HOST_SPECS = {
@@ -285,22 +297,36 @@ local function IconSizes(options)
 	return options.Size or DEFAULT_SIZE, options.OtherSize or DEFAULT_OTHER_SIZE
 end
 
----Icons per line, narrowed while the target of target frame takes the space beside the rows.
+---How wide a line may get while the target of target frame takes the space beside the rows, or nil
+---while it does not.
 ---@param frame table
----@param options table
----@return number
-local function PerLine(frame, options)
-	local perRow = options.PerRow or DEFAULT_PER_ROW
+---@return number?
+local function LineWidth(frame)
 	local shown = frame.IsTargetOfTargetShown and frame:IsTargetOfTargetShown()
 
 	if mini:IsSecret(shown) or shown ~= true then
-		return perRow
+		return nil
 	end
 
 	local width = frame.TOT_AURA_ROW_WIDTH
 
 	if mini:IsSecret(width) or not width then
-		width = DEFAULT_TOT_ROW_WIDTH
+		return DEFAULT_TOT_ROW_WIDTH
+	end
+
+	return width
+end
+
+---Icons per line in the preview, which wraps by count alone.
+---@param frame table
+---@param options table
+---@return number
+local function PreviewPerLine(frame, options)
+	local perRow = options.PerRow or DEFAULT_PER_ROW
+	local width = LineWidth(frame)
+
+	if not width then
+		return perRow
 	end
 
 	-- A line can be all one size, so the larger one decides what is sure to fit.
@@ -368,83 +394,6 @@ local function BuildStyle(forBuffs)
 	return style
 end
 
----@param host table
-local function Build(host)
-	local options = Options()
-
-	if not options then
-		return
-	end
-
-	local size, otherSize = IconSizes(options)
-	local otherScale = otherSize / size
-	local perRow = options.PerRow or DEFAULT_PER_ROW
-	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
-	local purgeGlow = options.PurgeGlow == true
-	local buffFilters, debuffFilters = Candidates(host)
-
-	host.MyDebuffFilter = MY_DEBUFF_FILTER
-	host.Debuffs = auraContainerDisplay:New(host.Frame, host.Unit, {
-		{
-			Key = DEBUFF_GROUP,
-			FilterString = MY_DEBUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = debuffFilters,
-		},
-		{
-			Key = OTHER_DEBUFF_GROUP,
-			FilterString = OTHER_DEBUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = debuffFilters,
-			SizeScale = otherScale,
-		},
-	}, size, ICON_SPACING, MASQUE_GROUP, {
-		Style = BuildStyle(),
-		StockIcons = true,
-		MasqueGroup = MASQUE_GROUP,
-		PerLine = perRow,
-	})
-
-	host.MyBuffFilter = MY_BUFF_FILTER
-	host.Buffs = auraContainerDisplay:New(host.Frame, host.Unit, {
-		{
-			Key = FRIEND_BUFF_GROUP,
-			FilterString = MY_BUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = buffFilters,
-			Glow = false,
-		},
-		{
-			Key = FRIEND_OTHER_BUFF_GROUP,
-			FilterString = OTHER_BUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = buffFilters,
-			Glow = false,
-			SizeScale = otherScale,
-		},
-		{
-			Key = ENEMY_BUFF_GROUP,
-			FilterString = MY_BUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = buffFilters,
-			Glow = purgeGlow,
-		},
-		{
-			Key = ENEMY_OTHER_BUFF_GROUP,
-			FilterString = OTHER_BUFF_FILTER,
-			MaxIcons = maxIcons,
-			CandidateFilters = buffFilters,
-			Glow = purgeGlow,
-			SizeScale = otherScale,
-		},
-	}, size, ICON_SPACING, MASQUE_GROUP, {
-		Style = BuildStyle(true),
-		StockIcons = true,
-		MasqueGroup = MASQUE_GROUP,
-		PerLine = perRow,
-	})
-end
-
 ---Whether a frame may be anchored to a display's container at all. Declaring an aura group marks
 ---the container as running layout the client will not let untrusted code follow, and a frame
 ---outside that world anchored to one simply stops being positioned.
@@ -487,10 +436,10 @@ local function AreReadablePoints(points)
 	return true
 end
 
----Hangs the bar where the client does when its own aura rows are out of the way.
----@param bar table
+---Where the client puts the bar when it hangs it off the frame itself.
 ---@param frame table
-local function AnchorByFrame(bar, frame)
+---@return number x, number y
+local function ClientSpot(frame)
 	local small = frame.smallSize
 	local y = small and 3 or 5
 
@@ -498,7 +447,93 @@ local function AnchorByFrame(bar, frame)
 		y = small and -48 or -46
 	end
 
-	bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", small and 38 or 43, y)
+	return small and 38 or 43, y
+end
+
+---The bar's offsets are in its own scale, which differs from the rows' on a small focus frame.
+---@param bar table
+---@return number
+local function BarScale(bar)
+	local scale = bar:GetScale()
+
+	if mini:IsSecret(scale) or not scale or scale == 0 then
+		return 1
+	end
+
+	return scale
+end
+
+---Hangs the bar where the client does when its own aura rows are out of the way.
+---@param bar table
+---@param frame table
+---@param drop number? How much lower to hang it, in the bar's own scale.
+local function AnchorByFrame(bar, frame, drop)
+	local x, y = ClientSpot(frame)
+
+	bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", x, y - (drop or 0))
+end
+
+---How far down the screen the bar's top has to stay to clear target of target, or nil when the
+---client will not say.
+---@param host table
+---@param bar table
+---@return number? inset In the bar's own scale.
+local function ClampInset(host, bar)
+	local tot = host.Frame.totFrame
+
+	if not tot then
+		return nil
+	end
+
+	local bottom, totScale = pixels:Number(tot:GetBottom()), pixels:Number(tot:GetEffectiveScale())
+	local height, screenScale = pixels:Number(UIParent:GetHeight()), pixels:Number(UIParent:GetEffectiveScale())
+	local barScale = pixels:Number(bar:GetEffectiveScale())
+
+	if not bottom or not totScale or not height or not screenScale or not barScale or barScale <= 0 then
+		return nil
+	end
+
+	return (height * screenScale - bottom * totScale) / barScale + TOT_BAR_GAP
+end
+
+---Gives the bar back the screen clamp it had before target of target needed one.
+---@param host table
+---@param bar table
+local function ReleaseClamp(host, bar)
+	local saved = host.BarClamp
+
+	if not saved then
+		return
+	end
+
+	host.BarClamp = nil
+	bar:SetClampRectInsets(saved.Left, saved.Right, saved.Top, saved.Bottom)
+	bar:SetClampedToScreen(saved.Clamped)
+end
+
+---Stops the bar rising past target of target. The row's height is secret, so only the engine can
+---pick the lower of the two spots.
+---@param host table
+---@param bar table
+local function ClampBelowTargetOfTarget(host, bar)
+	local inset = ClampInset(host, bar)
+
+	if not inset then
+		ReleaseClamp(host, bar)
+		return
+	end
+
+	if not host.BarClamp then
+		local left, right, top, bottom = bar:GetClampRectInsets()
+
+		host.BarClamp = {
+			Left = left, Right = right, Top = top, Bottom = bottom, Clamped = bar:IsClampedToScreen(),
+		}
+	end
+
+	-- The bottom takes the same inset, or a bar low on the screen would be pushed back up.
+	bar:SetClampRectInsets(host.BarClamp.Left, host.BarClamp.Right, inset, inset)
+	bar:SetClampedToScreen(true)
 end
 
 ---Hands the cast bar back where Blizzard last had it, if the rows moved it.
@@ -506,6 +541,10 @@ end
 local function RestoreCastBar(host)
 	local bar = host.Frame.spellbar
 	local saved = host.BarPoints
+
+	if bar then
+		ReleaseClamp(host, bar)
+	end
 
 	-- Clearing the bar's points and putting none back would leave it anchored nowhere at all.
 	if not bar or not host.BarMoved or not saved or #saved < 1 then
@@ -522,8 +561,8 @@ local function RestoreCastBar(host)
 		for _, point in ipairs(saved) do
 			bar:SetPoint(point.Point, point.RelativeTo, point.RelativePoint, point.X, point.Y)
 		end
-	elseif host.Stock then
-		bar:SetPoint("TOPLEFT", host.Stock, "BOTTOMLEFT", CASTBAR_X, CASTBAR_STOCK_Y)
+	elseif host.Stock and not HasTargetOfTarget(host.Frame) then
+		bar:SetPoint("TOPLEFT", host.Stock, "BOTTOMLEFT", CASTBAR_STOCK_X, CASTBAR_STOCK_Y)
 	else
 		AnchorByFrame(bar, host.Frame)
 	end
@@ -531,29 +570,126 @@ local function RestoreCastBar(host)
 	host.Anchoring = false
 end
 
----Whether the rows should take the cast bar from where it was last put.
+---What the cast bar was last hung off, or nil when the client will not say.
 ---@param host table
----@return boolean
-local function WantsCastBar(host)
-	-- The client never grants a bar the layout aspect with buffs on top.
-	if RowPlacement(host.Frame) then
-		return false
-	end
-
+---@return table?
+local function BarAnchor(host)
 	local point = host.BarPoints and host.BarPoints[1]
 	local anchor = point and point.RelativeTo
 
 	if mini:IsSecret(anchor) then
-		anchor = nil
+		return nil
 	end
 
-	-- The client's spot by the frame already clears target of target.
-	if not testModeActive and HasTargetOfTarget(host.Frame) then
-		return anchor ~= nil and anchor == host.Stock
-	end
+	return anchor
+end
 
-	-- Any other anchor means another addon placed the bar.
+---Whether the cast bar hangs where the client would hang it. Any other anchor means another addon
+---placed it.
+---@param host table
+---@return boolean
+local function IsClientsCastBar(host)
+	local anchor = BarAnchor(host)
+
 	return anchor == nil or anchor == host.Stock or anchor == host.Frame
+end
+
+---Whether the rows should take the cast bar from where it was last put.
+---@param host table
+---@return boolean
+local function WantsCastBar(host)
+	-- Rows above the frame leave the client's spot clear.
+	if RowPlacement(host.Frame) then
+		return false
+	end
+
+	return IsClientsCastBar(host)
+end
+
+---Whether the bar was last put at the client's own spot by the frame. One the client will not
+---describe counts, and one another addon hung off the frame does not.
+---@param host table
+---@return boolean
+local function IsAtClientSpot(host)
+	local points = host.BarPoints
+
+	if not points or #points < 1 then
+		return false
+	end
+
+	if not AreReadablePoints(points) then
+		return true
+	end
+
+	local point = points[1]
+	local x, y = ClientSpot(host.Frame)
+
+	return #points == 1
+		and point.Point == "TOPLEFT"
+		and point.RelativeTo == host.Frame
+		and point.RelativePoint == "BOTTOMLEFT"
+		and math.abs((point.X or 0) - x) < CASTBAR_TOLERANCE
+		and math.abs((point.Y or 0) - y) < CASTBAR_TOLERANCE
+end
+
+---How much taller two lines of our icons are than the two the client leaves room for.
+---@return number pixels In the rows' scale.
+local function LinesOverStock()
+	local options = Options()
+
+	if not options then
+		return 0
+	end
+
+	local extra = math.max(IconSizes(options)) - STOCK_ICON_SIZE
+
+	return math.max(0, TOT_LINES * extra + ROW_GAP)
+end
+
+---Remembers the bar's offsets, and writes them again if another addon replaced them as the bar was
+---anchored.
+---@param host table
+---@param bar table
+---@param x number
+---@param y number
+local function HoldOffsets(host, bar, x, y)
+	host.BarX, host.BarY = x, y
+
+	if host.OffsetsTaken then
+		bar:SetPointsOffset(x, y)
+	end
+end
+
+---Hangs the bar at the client's spot by the frame, low enough to clear two lines of our icons.
+---@param host table
+---@param bar table
+local function LowerByFrame(host, bar)
+	host.Anchoring = true
+	host.OffsetsTaken = false
+	bar:ClearAllPoints()
+
+	local drop = LinesOverStock() / BarScale(bar)
+	local x, y = ClientSpot(host.Frame)
+
+	AnchorByFrame(bar, host.Frame, drop)
+	HoldOffsets(host, bar, x, y - drop)
+	host.Anchoring = false
+	host.BarMoved = true
+end
+
+---@param host table
+---@param bar table
+---@param container table
+---@param offsetY number
+local function HangBelow(host, bar, container, offsetY)
+	-- The SetPoint hook fires on the calls made here too, so the flag is what stops it recurring.
+	host.Anchoring = true
+	host.OffsetsTaken = false
+	bar:ClearAllPoints()
+	bar:SetPoint("TOPLEFT", container, "BOTTOMLEFT", CASTBAR_X, offsetY)
+	HoldOffsets(host, bar, CASTBAR_X, offsetY)
+	host.Anchoring = false
+	host.BarMoved = true
 end
 
 ---Puts the cast bar under our aura rows, or hands it back.
@@ -568,26 +704,40 @@ local function AnchorCastBar(host)
 	-- During a preview the live row is hidden and its height is whatever it was drawing before, so
 	-- following it would leave the bar over the preview.
 	local row = host.BuffsFirst and host.Debuffs or host.Buffs
+	-- A live row already ends in the gap.
+	local offsetY = CASTBAR_STOCK_Y + ROW_GAP / BarScale(bar)
 
 	if testModeActive and host.TestDebuffs then
 		row = host.BuffsFirst and host.TestDebuffs or host.TestBuffs
+		offsetY = CASTBAR_STOCK_Y
 	end
 
 	local trailing = row and row.Frame
 
-	if not trailing or not WantsCastBar(host) or not CanAnchorTo(bar, trailing) then
+	if not trailing or not WantsCastBar(host) then
 		RestoreCastBar(host)
 		return
 	end
 
-	-- The hook below fires on the calls made here too, so the flag is what stops it recurring.
-	host.Anchoring = true
+	local besideToT = HasTargetOfTarget(host.Frame)
 
-	bar:ClearAllPoints()
-	bar:SetPoint("TOPLEFT", trailing, "BOTTOMLEFT", CASTBAR_X, CASTBAR_Y)
+	if not CanAnchorTo(bar, trailing) then
+		RestoreCastBar(host)
 
-	host.Anchoring = false
-	host.BarMoved = true
+		if besideToT and IsAtClientSpot(host) then
+			LowerByFrame(host, bar)
+		end
+
+		return
+	end
+
+	HangBelow(host, bar, trailing, offsetY)
+
+	if besideToT and not testModeActive then
+		ClampBelowTargetOfTarget(host, bar)
+	else
+		ReleaseClamp(host, bar)
+	end
 end
 
 ---Reads where Blizzard has the cast bar before anything of this module's has touched it.
@@ -634,13 +784,160 @@ local function HookCastBar(host)
 		host.BarMoved = false
 		AnchorCastBar(host)
 	end)
+
+	-- Another addon's SetPoint hook may run before this one, and the offsets kept here belong to the
+	-- old anchor by then.
+	hooksecurefunc(bar, "ClearAllPoints", function()
+		if not host.Anchoring then
+			host.BarMoved = false
+		end
+	end)
+
+	if type(bar.SetPointsOffset) ~= "function" then
+		return
+	end
+
+	hooksecurefunc(bar, "SetPointsOffset", function()
+		host.OffsetsTaken = true
+
+		if host.Anchoring or not host.BarMoved then
+			return
+		end
+
+		host.Anchoring = true
+		HoldOffsets(host, bar, host.BarX, host.BarY)
+		host.Anchoring = false
+	end)
+end
+
+---Hangs the bar off a row that has no groups yet. The first group brings the layout aspect, which
+---spreads to whatever is anchored to the row by then.
+---@param host table
+---@param container table
+local function SeedCastBar(host, container)
+	HookCastBar(host)
+
+	local bar = host.Frame.spellbar
+
+	if not host.BarHooked then
+		return
+	end
+
+	-- At login the client has not placed the bar yet, and handing it back needs a spot.
+	if #host.BarPoints < 1 then
+		local x, y = ClientSpot(host.Frame)
+
+		host.BarPoints[1] = {
+			Point = "TOPLEFT", RelativeTo = host.Frame, RelativePoint = "BOTTOMLEFT", X = x, Y = y,
+		}
+	end
+
+	if IsClientsCastBar(host) and CanAnchorTo(bar, container) then
+		HangBelow(host, bar, container, CASTBAR_STOCK_Y)
+	end
+end
+
+---@param host table
+local function Build(host)
+	local options = Options()
+
+	if not options then
+		return
+	end
+
+	local size, otherSize = IconSizes(options)
+	local otherScale = otherSize / size
+	local perRow = options.PerRow or DEFAULT_PER_ROW
+	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
+	local purgeGlow = options.PurgeGlow == true
+	local buffFilters, debuffFilters = Candidates(host)
+
+	host.MyDebuffFilter = MY_DEBUFF_FILTER
+	host.Debuffs = auraContainerDisplay:New(host.Frame, host.Unit, {
+		{
+			Key = DEBUFF_GROUP,
+			FilterString = MY_DEBUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = debuffFilters,
+		},
+		{
+			Key = OTHER_DEBUFF_GROUP,
+			FilterString = OTHER_DEBUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = debuffFilters,
+			SizeScale = otherScale,
+		},
+		{
+			Key = DEBUFF_SPACER_GROUP,
+			FilterString = ALL_DEBUFF_FILTER,
+			MaxIcons = 1,
+			CandidateFilters = debuffFilters,
+			Spacer = ROW_GAP,
+		},
+	}, size, ICON_SPACING, MASQUE_GROUP, {
+		Style = BuildStyle(),
+		StockIcons = true,
+		MasqueGroup = MASQUE_GROUP,
+		PerLine = perRow,
+		-- One row is enough, because the aspect stays on the bar whichever row it follows.
+		BeforeGroups = function(container)
+			SeedCastBar(host, container)
+		end,
+	})
+
+	host.MyBuffFilter = MY_BUFF_FILTER
+	host.Buffs = auraContainerDisplay:New(host.Frame, host.Unit, {
+		{
+			Key = FRIEND_BUFF_GROUP,
+			FilterString = MY_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = false,
+		},
+		{
+			Key = FRIEND_OTHER_BUFF_GROUP,
+			FilterString = OTHER_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = false,
+			SizeScale = otherScale,
+		},
+		{
+			Key = ENEMY_BUFF_GROUP,
+			FilterString = MY_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = purgeGlow,
+		},
+		{
+			Key = ENEMY_OTHER_BUFF_GROUP,
+			FilterString = OTHER_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = purgeGlow,
+			SizeScale = otherScale,
+		},
+		{
+			Key = BUFF_SPACER_GROUP,
+			FilterString = ALL_BUFF_FILTER,
+			MaxIcons = 1,
+			CandidateFilters = buffFilters,
+			Spacer = ROW_GAP,
+		},
+	}, size, ICON_SPACING, MASQUE_GROUP, {
+		Style = BuildStyle(true),
+		StockIcons = true,
+		MasqueGroup = MASQUE_GROUP,
+		PerLine = perRow,
+	})
 end
 
 ---Pins the leading row to the frame's art and the other one beyond it.
 ---@param host table
 ---@param buffs table
 ---@param debuffs table
-local function PinRows(host, buffs, debuffs)
+---@param gap number What to leave between them.
+local function PinRows(host, buffs, debuffs, gap)
 	local frame = host.Frame
 	local mirrored, offsetY = RowPlacement(frame)
 	local pin = growAnchors:GetFlowPin(mirrored and MIRRORED_ROW_GROW or ROW_GROW)
@@ -653,8 +950,7 @@ local function PinRows(host, buffs, debuffs)
 	trailing:ClearAllPoints()
 
 	leading:SetPoint(pin, ArtOf(frame), edge, ROW_X, offsetY)
-	-- An empty row still leaves its gap, because its height is secret.
-	trailing:SetPoint(pin, leading, edge, 0, mirrored and ROW_GAP or -ROW_GAP)
+	trailing:SetPoint(pin, leading, edge, 0, mirrored and gap or -gap)
 end
 
 ---Swaps the rows over when the unit now wants the other one nearest the frame.
@@ -667,10 +963,10 @@ local function Reorder(host)
 	end
 
 	host.BuffsFirst = buffsFirst
-	PinRows(host, host.Buffs.Frame, host.Debuffs.Frame)
+	PinRows(host, host.Buffs.Frame, host.Debuffs.Frame, 0)
 
 	if host.TestDebuffs then
-		PinRows(host, host.TestBuffs.Frame, host.TestDebuffs.Frame)
+		PinRows(host, host.TestBuffs.Frame, host.TestDebuffs.Frame, ROW_GAP)
 	end
 
 	AnchorCastBar(host)
@@ -732,8 +1028,10 @@ local function Refilter(host, urgent)
 	host.Buffs:SetCandidateFilters(FRIEND_OTHER_BUFF_GROUP, buffFilters)
 	host.Buffs:SetCandidateFilters(ENEMY_BUFF_GROUP, buffFilters)
 	host.Buffs:SetCandidateFilters(ENEMY_OTHER_BUFF_GROUP, buffFilters)
+	host.Buffs:SetCandidateFilters(BUFF_SPACER_GROUP, buffFilters)
 	host.Debuffs:SetCandidateFilters(DEBUFF_GROUP, debuffFilters)
 	host.Debuffs:SetCandidateFilters(OTHER_DEBUFF_GROUP, debuffFilters)
+	host.Debuffs:SetCandidateFilters(DEBUFF_SPACER_GROUP, debuffFilters)
 end
 
 ---@param host table
@@ -755,7 +1053,7 @@ local function AnchorRows(host)
 		end
 	end
 
-	PinRows(host, buffs, debuffs)
+	PinRows(host, buffs, debuffs, 0)
 end
 
 ---@param container IconSlotContainer?
@@ -866,7 +1164,7 @@ local function ApplyTestRows(host, options)
 
 	local size = IconSizes(options)
 	local maxIcons = math.max(1, options.MaxIcons or DEFAULT_MAX_ICONS)
-	local perRow = math.max(1, PerLine(host.Frame, options))
+	local perRow = math.max(1, PreviewPerLine(host.Frame, options))
 
 	-- Nothing can put a fake aura in front of the engine, so the preview draws its own icons.
 	if not host.TestDebuffs then
@@ -899,13 +1197,13 @@ local function ApplyTestRows(host, options)
 	ParentTestRow(debuffs, frame)
 	ParentTestRow(buffs, frame)
 
-	PinRows(host, buffs, debuffs)
+	PinRows(host, buffs, debuffs, ROW_GAP)
 
 	debuffs:Show()
 	buffs:Show()
 end
 
----Sets which way the live rows wrap and how many icons a line holds.
+---Sets which way the live rows wrap and where a line ends.
 ---@param host table
 ---@param options table
 local function ShapeRows(host, options)
@@ -915,7 +1213,8 @@ local function ShapeRows(host, options)
 
 	for _, display in ipairs({ host.Buffs, host.Debuffs }) do
 		display:SetGrow(mirrored and MIRRORED_ROW_GROW or ROW_GROW)
-		display:SetPerLine(PerLine(host.Frame, options))
+		display:SetPerLine(options.PerRow or DEFAULT_PER_ROW)
+		display:SetLineWidth(LineWidth(host.Frame))
 	end
 end
 
@@ -931,7 +1230,7 @@ local function Relayout(host)
 	local mirrored, offsetY = RowPlacement(host.Frame)
 
 	if host.Mirrored == mirrored and host.OffsetY == offsetY
-		and host.Debuffs.PerLine == PerLine(host.Frame, options) then
+		and host.Debuffs.LineWidth == LineWidth(host.Frame) then
 		return
 	end
 
@@ -959,6 +1258,34 @@ local function HookLayout(host)
 				Relayout(host)
 			end)
 		end
+	end
+end
+
+---Follows target of target when it or the frame it hangs from is moved or resized.
+---@param host table
+local function HookTargetOfTarget(host)
+	local tot = host.Frame.totFrame
+
+	if host.ToTHooked or not tot then
+		return
+	end
+
+	host.ToTHooked = true
+
+	local function Follow()
+		if active and HasTargetOfTarget(host.Frame) then
+			AnchorCastBar(host)
+		end
+	end
+
+	for _, frame in ipairs({ host.Frame, tot }) do
+		for _, method in ipairs(MOVE_METHODS) do
+			if type(frame[method]) == "function" then
+				hooksecurefunc(frame, method, Follow)
+			end
+		end
+
+		frame:HookScript("OnSizeChanged", Follow)
 	end
 end
 
@@ -1001,6 +1328,7 @@ local function Apply(host)
 	AnchorRows(host)
 	Refilter(host)
 	HookLayout(host)
+	HookTargetOfTarget(host)
 	HookCastBar(host)
 	AnchorCastBar(host)
 end
@@ -1096,6 +1424,14 @@ local function Watcher()
 			return
 		end
 
+		if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+			for _, host in ipairs(hosts) do
+				AnchorCastBar(host)
+			end
+
+			return
+		end
+
 		for _, host in ipairs(hosts) do
 			-- A duel fires only UNIT_FLAGS, which every combat toggle fires too, so the side must change.
 			local moved = (event == "UNIT_FACTION" and host.Unit == unit)
@@ -1114,7 +1450,7 @@ local function Watcher()
 
 	watcher = eventGate:New(eventsFrame, {
 		"PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_FACTION", "UNIT_FLAGS",
-		"SPELLS_CHANGED", "UNIT_PET",
+		"SPELLS_CHANGED", "UNIT_PET", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
 	})
 
 	return watcher

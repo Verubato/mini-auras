@@ -98,9 +98,15 @@ targetFrame.threatNumericIndicator = {
 }
 targetFrame.spellbar = _G.CreateFrame("Frame", nil, targetFrame)
 
+targetFrame.totFrame = _G.CreateFrame("Button", nil, targetFrame)
+-- Edit Mode moves and scales the frame through these, which never reach the plain ones.
+targetFrame.SetPointBase = function() end
+targetFrame.SetScaleBase = function() end
+
 -- The client's own calls may carry secrets, where the same call from an addon is refused.
 local clientAnchoring = false
 local realBarSetPoint = targetFrame.spellbar.SetPoint
+local realBarClearAllPoints = targetFrame.spellbar.ClearAllPoints
 
 targetFrame.spellbar.SetPoint = function(self, ...)
 	local fromClient = clientAnchoring
@@ -112,6 +118,14 @@ targetFrame.spellbar.SetPoint = function(self, ...)
 	end
 
 	return realBarSetPoint(self, ...)
+end
+
+targetFrame.spellbar.SetPointsOffset = function(self, x, y)
+	local point, relativeTo, relativePoint = self:GetPoint(1)
+
+	-- The client changes the offsets in place, so neither hook hears of it.
+	realBarClearAllPoints(self)
+	realBarSetPoint(self, point, relativeTo, relativePoint, x, y)
 end
 
 -- The client grants the bar its layout aspect only when it hangs it from its own aura container.
@@ -138,9 +152,10 @@ _G.TargetFrame = targetFrame
 
 -- The env's hooksecurefunc does nothing, and the rows follow the client through its hooks.
 local stubHook = _G.hooksecurefunc
+local hookable = { [targetFrame] = true, [targetFrame.spellbar] = true, [targetFrame.totFrame] = true }
 
 _G.hooksecurefunc = function(target, name, hook)
-	if target ~= targetFrame.spellbar and target ~= targetFrame then
+	if not hookable[target] then
 		return stubHook(target, name, hook)
 	end
 
@@ -413,6 +428,8 @@ local TARGET_DEBUFF_GROUP = "TargetDebuffs"
 -- The other half of each pair, which draws what somebody else cast.
 local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
 local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
+local BUFF_SPACER_GROUP = "TargetBuffSpacer"
+local DEBUFF_SPACER_GROUP = "TargetDebuffSpacer"
 local OTHER_DEBUFF_GROUP = "TargetOtherDebuffs"
 
 ---The container carrying the buff groups on a target or focus frame.
@@ -470,7 +487,8 @@ end
 ---@param trailing table
 ---@param onTop boolean
 ---@param offsetY number
-local function CheckPins(leading, trailing, onTop, offsetY)
+---@param gap number? What the pin itself leaves between them. Live rows carry their own.
+local function CheckPins(leading, trailing, onTop, offsetY, gap)
 	local pin = onTop and "BOTTOMLEFT" or "TOPLEFT"
 	local edge = onTop and "TOPLEFT" or "BOTTOMLEFT"
 	local point, relativeTo, relativePoint, _, y = leading:GetPoint(1)
@@ -487,7 +505,7 @@ local function CheckPins(leading, trailing, onTop, offsetY)
 	fw.eq(trailing:GetNumPoints(), 1)
 	fw.eq(point, pin)
 	fw.eq(relativePoint, edge)
-	fw.eq(y, onTop and 6 or -6, "a gap keeps the two apart")
+	fw.eq(y, (gap or 0) * (onTop and 1 or -1), "the gap between the two")
 end
 
 -- This one has to come first, because a container is never destroyed, so once a later describe
@@ -1032,6 +1050,88 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 		assert(BarAnchor() == targetFrame, "the client would ignore an anchor on our rows")
 	end)
 
+	---@return number x, number y
+	local function BarOffsets()
+		local _, _, _, x, y = targetFrame.spellbar:GetPoint(1)
+
+		return x, y
+	end
+
+	it("indents the bar by the width of its spell icon", function()
+		ClientHangsBarBelowAuras()
+
+		fw.eq((BarOffsets()), 21, "the icon's left edge meets the rows'")
+	end)
+
+	it("keeps its offsets when another addon writes its own over them", function()
+		ClientHangsBarBelowAuras()
+
+		local x, y = BarOffsets()
+
+		targetFrame.spellbar:SetPointsOffset(42, -8)
+
+		local afterX, afterY = BarOffsets()
+
+		fw.eq(afterX, x, "the bar stays in line with the rows")
+		fw.eq(afterY, y, "and at the same height")
+		assert(BarAnchor() == DebuffContainer(targetFrame), "still below our rows")
+	end)
+
+	it("keeps its offsets when another addon rewrites them on every anchor", function()
+		local bar = targetFrame.spellbar
+		local setPoint = bar.SetPoint
+
+		bar.SetPoint = function(...)
+			setPoint(...)
+			bar:SetPointsOffset(42, -8)
+		end
+		ClientHangsBarBelowAuras()
+		fw.eq((BarOffsets()), 21, "after the client's anchor")
+
+		module:Refresh()
+		bar.SetPoint = setPoint
+
+		fw.eq((BarOffsets()), 21, "and after our own")
+	end)
+
+	it("writes no offsets when no other addon does", function()
+		local bar = targetFrame.spellbar
+		local real = bar.SetPointsOffset
+		local writes = 0
+
+		bar.SetPointsOffset = function(...)
+			writes = writes + 1
+			real(...)
+		end
+		ClientHangsBarBelowAuras()
+		module:Refresh()
+		bar.SetPointsOffset = real
+
+		fw.eq(writes, 0, "the anchor alone is enough")
+	end)
+
+	it("keeps no old offsets once the client starts to move the bar", function()
+		local bar = targetFrame.spellbar
+
+		ClientHangsBarBelowAuras()
+
+		-- An addon that hooked first writes before this module hears of the new anchor.
+		bar:ClearAllPoints()
+		realBarSetPoint(bar, "TOPLEFT", targetFrame, "BOTTOMLEFT", 43, 5)
+		bar:SetPointsOffset(42, -8)
+
+		fw.eq((BarOffsets()), 42, "the offsets for the old anchor are gone")
+	end)
+
+	it("lets another addon shift a bar the rows have handed back", function()
+		ClientHangsBarBelowAuras()
+		Enable(false)
+		module:Refresh()
+		targetFrame.spellbar:SetPointsOffset(42, -8)
+
+		fw.eq((BarOffsets()), 42, "the bar is no longer ours")
+	end)
+
 	it("takes a bar by the frame once it carries the aspect the rows carry", function()
 		ClientReturnsBarToFrame()
 
@@ -1059,15 +1159,167 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 		assert(BarAnchor() == _G.UIParent, "and through the preview")
 	end)
 
-	it("leaves a bar by the frame while target of target shows", function()
+	---Has the client put the bar where it goes beside target of target.
+	local function ClientMakesRoomForToT()
 		targetFrame.haveToT = true
-		ClientReturnsBarToFrame()
+		ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, -46)
+	end
 
-		assert(BarAnchor() == targetFrame, "the client's spot clears that frame")
+	---@param expectedX number
+	---@param expectedY number
+	local function CheckByFrame(expectedX, expectedY)
+		local point, relativeTo, relativePoint, x, y = targetFrame.spellbar:GetPoint(1)
 
+		assert(relativeTo == targetFrame, "the bar hangs off the frame")
+		fw.eq(targetFrame.spellbar:GetNumPoints(), 1)
+		fw.eq(point, "TOPLEFT")
+		fw.eq(relativePoint, "BOTTOMLEFT")
+		fw.eq(x, expectedX)
+		fw.eq(y, expectedY)
+	end
+
+	---Runs the body at a pair of icon sizes, then puts the old pair back.
+	---@param size number
+	---@param otherSize number
+	---@param body fun()
+	local function AtSizes(size, otherSize, body)
+		local realSize, realOther = options.Size, options.OtherSize
+
+		options.Size, options.OtherSize = size, otherSize
+
+		local ok, err = pcall(function()
+			module:Refresh()
+			body()
+		end)
+
+		options.Size, options.OtherSize = realSize, realOther
+
+		assert(ok, err)
+	end
+
+	it("lowers a bar beside target of target by what two lines of ours take over the client's", function()
+		ClientMakesRoomForToT()
+
+		AtSizes(21, 17, function()
+			CheckByFrame(43, -52)
+		end)
+		AtSizes(30, 17, function()
+			CheckByFrame(43, -70)
+		end)
+		AtSizes(17, 30, function()
+			CheckByFrame(43, -70)
+		end)
+		AtSizes(17, 17, function()
+			CheckByFrame(43, -46)
+		end)
+	end)
+
+	it("holds a lowered bar when another addon writes its own offsets over it", function()
+		ClientMakesRoomForToT()
+
+		AtSizes(21, 17, function()
+			local bar = targetFrame.spellbar
+			local setPoint = bar.SetPoint
+
+			bar:SetPointsOffset(42, -8)
+			CheckByFrame(43, -52)
+
+			bar.SetPoint = function(...)
+				setPoint(...)
+				bar:SetPointsOffset(42, -8)
+			end
+			module:Refresh()
+			bar.SetPoint = setPoint
+			CheckByFrame(43, -52)
+		end)
+	end)
+
+	it("leaves a refused bar the client hung below its own rows", function()
+		targetFrame.haveToT = true
+		ClientHangsBarBelowAuras()
+		targetFrame.spellbar.layoutAspect = nil
+		module:Refresh()
+
+		assert(BarAnchor() == blizzardAuras, "the client's spot stands")
+	end)
+
+	it("gives a lowered bar back at the client's height", function()
+		ClientMakesRoomForToT()
+		assert(select(5, targetFrame.spellbar:GetPoint(1)) < -46, "the bar was lowered")
+
+		Enable(false)
+		module:Refresh()
+		CheckByFrame(43, -46)
+
+		Enable(true)
+		module:Refresh()
+		assert(select(5, targetFrame.spellbar:GetPoint(1)) < -46, "and lowered again")
+
+		targetFrame.buffsOnTop = true
+		targetFrame:ConfigureAuraContainer()
+		CheckByFrame(43, -46)
+	end)
+
+	it("lets go of a lowered bar once target of target leaves", function()
+		ClientMakesRoomForToT()
+
+		targetFrame.haveToT = false
+		ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, 5)
+
+		CheckByFrame(43, 5)
+	end)
+
+	it("gives an unreadable bar back by the frame while target of target shows", function()
+		targetFrame.haveToT = true
+		targetFrame.spellbar.layoutAspect = true
 		ClientAnchorsBar("TOPLEFT", wow.markSecret({}), "BOTTOMLEFT", 0, 0)
 
-		assert(BarAnchor() ~= DebuffContainer(targetFrame), "and an anchor it cannot read stays too")
+		Enable(false)
+		module:Refresh()
+
+		CheckByFrame(43, -46)
+	end)
+
+	it("leaves a refused bar another addon hung off the frame beside target of target", function()
+		targetFrame.haveToT = true
+
+		for _, foreign in ipairs({
+			{ "TOPLEFT", "BOTTOMLEFT", 43, -80 },
+			{ "TOPLEFT", "BOTTOMLEFT", 10, -46 },
+			{ "TOP", "BOTTOMLEFT", 43, -46 },
+			{ "TOPLEFT", "BOTTOM", 43, -46 },
+		}) do
+			targetFrame.spellbar:ClearAllPoints()
+			targetFrame.spellbar:SetPoint(foreign[1], targetFrame, foreign[2], foreign[3], foreign[4])
+			module:Refresh()
+
+			local point, _, relativePoint, x, y = targetFrame.spellbar:GetPoint(1)
+
+			fw.eq(table.concat({ point, relativePoint, x, y }, " "), table.concat(foreign, " "))
+		end
+	end)
+
+	it("takes the bar once the client makes room for a target of target that just appeared", function()
+		ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, 5)
+		targetFrame.haveToT = true
+
+		AtSizes(21, 17, function()
+			CheckByFrame(43, 5)
+			ClientMakesRoomForToT()
+			CheckByFrame(43, -52)
+		end)
+	end)
+
+	it("leaves a bar another addon placed beside target of target", function()
+		ClientMakesRoomForToT()
+		targetFrame.spellbar:ClearAllPoints()
+		targetFrame.spellbar:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
+		module:Refresh()
+
+		local _, relativeTo, _, _, y = targetFrame.spellbar:GetPoint(1)
+
+		assert(relativeTo == _G.UIParent, "the foreign anchor stands")
+		fw.eq(y, 0)
 	end)
 
 	it("takes a bar from below the client's rows while target of target shows", function()
@@ -1075,14 +1327,6 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 		ClientHangsBarBelowAuras()
 
 		assert(BarAnchor() == DebuffContainer(targetFrame), "that spot is where our rows are")
-	end)
-
-	it("hands a moved bar back when target of target appears", function()
-		ClientReturnsBarToFrame()
-		targetFrame.haveToT = true
-		module:Refresh()
-
-		assert(BarAnchor() == targetFrame, "back at the client's last spot")
 	end)
 
 	it("hands back a bar the preview moved", function()
@@ -1195,12 +1439,12 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 			local debuffs = BarAnchor()
 			local _, buffs = debuffs:GetPoint(1)
 
-			CheckPins(buffs, debuffs, false, 9)
+			CheckPins(buffs, debuffs, false, 9, 6)
 
 			targetFrame.buffsOnTop = true
 			targetFrame:ConfigureAuraContainer()
 
-			CheckPins(buffs, debuffs, true, -6)
+			CheckPins(buffs, debuffs, true, -6, 6)
 
 			-- The preview rows are built once per frame, so they are found by the calls made on them.
 			assert(rows[buffs] and rows[buffs].GrowUp, "a wrapped buff line carries on upwards")
@@ -1217,6 +1461,296 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 		iconSlotContainer.SetGrowUp = realGrowUp
 
 		assert(ok, err)
+	end)
+end)
+
+fw.describe("Target & Focus - the cast bar held under target of target", function()
+	local bar, tot = targetFrame.spellbar, targetFrame.totFrame
+	local realParent = {}
+	local uiScale
+
+	---Gives a frame a fixed scale on screen, whatever its parents.
+	---@param frame table
+	---@param scale number
+	local function OnScreenScale(frame, scale)
+		frame.GetEffectiveScale = function()
+			return scale
+		end
+	end
+
+	---Lays target of target out the way the client does beside a frame.
+	---@param frame table
+	---@param frameBottom number In screen units.
+	---@param y number The client's own offset for it.
+	---@param scale number
+	local function PlaceToT(frame, frameBottom, y, scale)
+		OnScreenScale(frame.totFrame, scale)
+		OnScreenScale(frame.spellbar, scale)
+		frame.totFrame:SetMockRect(0, frameBottom / scale + y - 49, 120, 49)
+	end
+
+	---The highest the engine lets a clamped bar's top go, in screen units.
+	---@param castBar table
+	---@return number
+	local function Ceiling(castBar)
+		local _, _, top, bottom = castBar:GetClampRectInsets()
+
+		assert(castBar:IsClampedToScreen(), "the bar is held")
+		fw.eq(bottom, top, "a bar low on the screen is not pushed back up")
+
+		return _G.UIParent:GetHeight() * _G.UIParent:GetEffectiveScale() - top * castBar:GetEffectiveScale()
+	end
+
+	---@param actual number
+	---@param expected number
+	local function CheckNear(actual, expected)
+		assert(math.abs(actual - expected) < 0.001, "expected " .. expected .. ", got " .. actual)
+	end
+
+	local function CheckReleased()
+		local left, right, top, bottom = bar:GetClampRectInsets()
+
+		fw.eq(table.concat({ left, right, top, bottom }, " "), "1 2 3 4", "the bar's own insets are back")
+		fw.eq(bar:IsClampedToScreen(), false, "and so is its clamp")
+	end
+
+	local function CheckUnderRows()
+		local point, relativeTo, relativePoint, x, y = bar:GetPoint(1)
+
+		assert(relativeTo == DebuffContainer(targetFrame), "the bar hangs off the outer row")
+		fw.eq(bar:GetNumPoints(), 1)
+		fw.eq(table.concat({ point, relativePoint, x, y }, " "), "TOPLEFT BOTTOMLEFT 21 -4")
+	end
+
+	local function ClientMakesRoomForToT()
+		targetFrame.haveToT = true
+		ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, -46)
+	end
+
+	fw.before_each(function()
+		realParent.GetHeight, realParent.GetEffectiveScale = _G.UIParent.GetHeight, _G.UIParent.GetEffectiveScale
+		uiScale = 0.64
+		_G.UIParent.GetHeight = function()
+			return 768 / uiScale
+		end
+		_G.UIParent.GetEffectiveScale = function()
+			return uiScale
+		end
+		PlaceToT(targetFrame, 320, 10, 0.64)
+		module:StopTesting()
+		bar:SetClampRectInsets(1, 2, 3, 4)
+		bar:SetClampedToScreen(false)
+		bar.layoutAspect = true
+		Enable(true)
+		module:Refresh()
+		ClientMakesRoomForToT()
+	end)
+
+	local it = CleanedUp(function()
+		module:StopTesting()
+		targetFrame.haveToT, targetFrame.buffsOnTop = nil, nil
+		Enable(false)
+		module:Refresh()
+		_G.UIParent.GetHeight, _G.UIParent.GetEffectiveScale = realParent.GetHeight, realParent.GetEffectiveScale
+		OnScreenScale(tot, 1)
+		OnScreenScale(bar, 1)
+		tot._rect = nil
+		bar:SetClampRectInsets(0, 0, 0, 0)
+		bar.layoutAspect = nil
+		ClientHangsBarBelowFrame()
+	end)
+
+	it("hangs under the rows however many lines the client counts, no higher than its spot", function()
+		for _, place in ipairs({
+			ClientMakesRoomForToT,
+			ClientHangsBarBelowAuras,
+			function()
+				ClientAnchorsBar("TOPLEFT", wow.markSecret({}), "BOTTOMLEFT", 0, 0)
+			end,
+		}) do
+			place()
+			CheckUnderRows()
+			CheckNear(Ceiling(bar), 320 - 46 * 0.64)
+		end
+
+		local left, right = bar:GetClampRectInsets()
+
+		fw.eq(left .. " " .. right, "1 2", "the sides keep the bar's own insets")
+	end)
+
+	it("lands on the client's spot when target of target and the bar are scaled apart from the screen", function()
+		PlaceToT(targetFrame, 320, 8, 0.75 * 1.333 * 0.64)
+		module:Refresh()
+
+		CheckNear(Ceiling(bar), 320 - 48 * 0.75 * 1.333 * 0.64)
+
+		-- A bar at half of target of target's scale keeps the gap in its own pixels.
+		OnScreenScale(tot, 1)
+		tot:SetMockRect(0, 300, 120, 49)
+		OnScreenScale(bar, 0.5)
+		module:Refresh()
+
+		CheckNear(Ceiling(bar), 300 - 7 * 0.5)
+	end)
+
+	it("lets go of the clamp whenever the bar no longer needs it", function()
+		local cases = {
+			gone = function()
+				targetFrame.haveToT = nil
+				ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, 5)
+			end,
+			off = function()
+				Enable(false)
+				module:Refresh()
+			end,
+			onTop = function()
+				targetFrame.buffsOnTop = true
+				targetFrame:ConfigureAuraContainer()
+			end,
+			preview = function()
+				module:StartTesting()
+			end,
+			refused = function()
+				bar.layoutAspect = nil
+				module:Refresh()
+			end,
+			foreign = function()
+				bar:ClearAllPoints()
+				bar:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
+			end,
+		}
+
+		for name, leave in pairs(cases) do
+			module:StopTesting()
+			targetFrame.buffsOnTop, bar.layoutAspect = nil, true
+			targetFrame:ConfigureAuraContainer()
+			Enable(true)
+			module:Refresh()
+			ClientMakesRoomForToT()
+			assert(bar:IsClampedToScreen(), "held before " .. name)
+
+			leave()
+
+			local ok, err = pcall(CheckReleased)
+
+			assert(ok, name .. ": " .. tostring(err))
+		end
+	end)
+
+	it("puts back a clamp the bar already had", function()
+		Enable(false)
+		module:Refresh()
+		bar:SetClampedToScreen(true)
+		Enable(true)
+		module:Refresh()
+		module:Refresh()
+		Enable(false)
+		module:Refresh()
+
+		fw.eq(bar:IsClampedToScreen(), true)
+		fw.eq(select(3, bar:GetClampRectInsets()), 3)
+	end)
+
+	it("follows target of target and the frame as they move, scale, and resize", function()
+		local moves = {
+			function() tot:SetPoint("TOPRIGHT", targetFrame, "BOTTOMRIGHT", 12, 10) end,
+			function() tot:SetScale(1) end,
+			function() tot:GetScript("OnSizeChanged")(tot) end,
+			function() targetFrame:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0) end,
+			function() targetFrame:SetPointBase("CENTER") end,
+			function() targetFrame:SetScale(1) end,
+			function() targetFrame:SetScaleBase(1) end,
+			function() targetFrame:StopMovingOrSizing() end,
+			function() targetFrame:GetScript("OnSizeChanged")(targetFrame) end,
+		}
+
+		for index, move in ipairs(moves) do
+			local bottom = 320 - index * 10
+
+			PlaceToT(targetFrame, bottom, 10, 0.64)
+			move()
+			CheckNear(Ceiling(bar), bottom - 46 * 0.64)
+		end
+	end)
+
+	it("follows the interface scale and the screen size", function()
+		for index, event in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "PLAYER_TARGET_CHANGED" }) do
+			uiScale = 0.64 + index / 10
+			PlaceToT(targetFrame, 320, 10, uiScale)
+			Fire(event)
+
+			CheckNear(Ceiling(bar), 320 - 46 * uiScale)
+		end
+	end)
+
+	it("does nothing while the module is off", function()
+		Enable(false)
+		module:Refresh()
+
+		local realInsets, realPoint = bar.SetClampRectInsets, bar.ClearAllPoints
+		local calls = 0
+
+		local function Count()
+			calls = calls + 1
+		end
+
+		bar.SetClampRectInsets, bar.ClearAllPoints = Count, Count
+
+		local ok, err = pcall(function()
+			tot:SetPoint("TOPRIGHT", targetFrame, "BOTTOMRIGHT", 12, 10)
+			targetFrame:SetScale(1)
+			tot:GetScript("OnSizeChanged")(tot)
+			Fire("UI_SCALE_CHANGED")
+		end)
+
+		bar.SetClampRectInsets, bar.ClearAllPoints = realInsets, realPoint
+
+		assert(ok, err)
+		fw.eq(calls, 0)
+	end)
+
+	it("leaves the bar under the rows, unheld, when a number is secret or missing", function()
+		for _, reader in ipairs({
+			{ tot, "GetBottom" }, { tot, "GetEffectiveScale" }, { bar, "GetEffectiveScale" },
+			{ _G.UIParent, "GetHeight" }, { _G.UIParent, "GetEffectiveScale" },
+		}) do
+			local owner, name = reader[1], reader[2]
+			local real = owner[name]
+
+			for _, answer in ipairs({ wow.markSecret({}), false }) do
+				module:Refresh()
+				assert(bar:IsClampedToScreen(), "held while " .. name .. " answers")
+
+				owner[name] = function()
+					return answer or nil
+				end
+
+				local ok, err = pcall(function()
+					module:Refresh()
+					CheckUnderRows()
+					CheckReleased()
+				end)
+
+				owner[name] = real
+
+				assert(ok, name .. ": " .. tostring(err))
+			end
+		end
+	end)
+
+	it("never touches a bar another addon has placed", function()
+		bar:ClearAllPoints()
+		bar:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
+		bar:SetClampRectInsets(5, 6, 7, 8)
+		tot:SetPoint("TOPRIGHT", targetFrame, "BOTTOMRIGHT", 12, 10)
+		Fire("UI_SCALE_CHANGED")
+		module:Refresh()
+
+		local _, relativeTo = bar:GetPoint(1)
+
+		assert(relativeTo == _G.UIParent, "the foreign anchor stands")
+		fw.eq(table.concat({ bar:GetClampRectInsets() }, " "), "5 6 7 8")
+		fw.eq(bar:IsClampedToScreen(), false)
 	end)
 end)
 
@@ -1239,8 +1773,8 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 	end)
 
 	---@return number buffs, number debuffs
-	local function PerLines()
-		return DisplayBehind(BuffContainer(targetFrame)).PerLine, DisplayBehind(DebuffContainer(targetFrame)).PerLine
+	local function LineCaps()
+		return BuffContainer(targetFrame)._flowMaxLineSize, DebuffContainer(targetFrame)._flowMaxLineSize
 	end
 
 	it("narrows both rows as it appears in combat, and widens them as it leaves", function()
@@ -1252,41 +1786,82 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		targetFrame:ConfigureAuraContainer()
 		acm.tickAll(400)
 
-		local narrowBuffs, narrowDebuffs = PerLines()
+		local narrowBuffs, narrowDebuffs = LineCaps()
 
-		fw.eq(narrowBuffs, 4, "what fits 101 pixels at 21 each")
-		fw.eq(narrowDebuffs, 4)
-		assert(buffs._flowMaxLineSize < wide, "the engine was told")
+		fw.eq(narrowBuffs, 101, "the width the client keeps clear")
+		fw.eq(narrowDebuffs, 101)
+		assert(wide > 101, "which is narrower than the player's own lines")
 		assert(buffs._calls.Show > shows, "and bounced without waiting for combat to end")
 
 		targetFrame.totShown = false
 		targetFrame:ConfigureAuraContainer()
 
-		fw.eq((PerLines()), options.PerRow, "the player's own count is back")
+		fw.eq((LineCaps()), wide, "the player's own count is back")
 	end)
 
-	it("goes by the larger of the two sizes", function()
-		local realOther, realMyBuffs, realMyDebuffs = options.OtherSize, options.MyBuffs, options.MyDebuffs
+	---How many of some buffs each line holds, at the given two sizes.
+	---@param size number
+	---@param otherSize number
+	---@param mine number
+	---@param others number
+	---@return string
+	local function Lines(size, otherSize, mine, others)
+		local real = {
+			Size = options.Size, OtherSize = options.OtherSize, MyBuffs = options.MyBuffs, MaxIcons = options.MaxIcons,
+		}
+		local auras, counts, lastY = {}, {}, nil
 
-		-- Both filters off, so other people's icons are really on the lines being measured.
-		options.OtherSize, options.MyBuffs, options.MyDebuffs = 30, false, false
-		targetFrame.totShown = true
+		options.Size, options.OtherSize, options.MyBuffs, options.MaxIcons = size, otherSize, false, 16
+
+		for index = 1, mine + others do
+			auras[index] = { Helpful = true, Mine = index <= mine }
+		end
 
 		local ok, err = pcall(function()
 			module:Refresh()
 
-			fw.eq((PerLines()), 3, "what fits 101 pixels at 30 each")
+			for _, placed in ipairs(acm.flowLayout(BuffContainer(targetFrame), auras).Placed) do
+				if placed.Key ~= BUFF_SPACER_GROUP then
+					if placed.Y ~= lastY then
+						counts[#counts + 1] = 0
+						lastY = placed.Y
+					end
 
-			for _, container in ipairs({ BuffContainer(targetFrame), DebuffContainer(targetFrame) }) do
-				-- Three of the larger icon and their gaps, inside the frame's 101.
-				assert(math.abs(container._flowMaxLineSize - 96) < 0.001,
-					"a full line stays clear of target of target, got " .. container._flowMaxLineSize)
+					counts[#counts] = counts[#counts] + 1
+				end
 			end
 		end)
 
-		options.OtherSize, options.MyBuffs, options.MyDebuffs = realOther, realMyBuffs, realMyDebuffs
+		for key, value in pairs(real) do
+			options[key] = value
+		end
 
 		assert(ok, err)
+
+		return table.concat(counts, ",")
+	end
+
+	it("packs a line beside target of target by width, as the client does", function()
+		targetFrame.totShown = true
+
+		fw.eq(Lines(21, 17, 0, 10), "5,5", "five small icons fit 101 pixels")
+		fw.eq(Lines(21, 17, 5, 0), "4,1", "and four large ones")
+		fw.eq(Lines(21, 17, 2, 4), "5,1", "two large and three small fill it exactly")
+		fw.eq(Lines(21, 30, 0, 4), "3,1", "a larger size for the rest wraps sooner")
+	end)
+
+	it("keeps the player's count where that is the narrower", function()
+		local real = options.PerRow
+
+		options.PerRow = 3
+		targetFrame.totShown = true
+
+		local ok, lines = pcall(Lines, 21, 21, 4, 0)
+
+		options.PerRow = real
+
+		assert(ok, lines)
+		fw.eq(lines, "3,1")
 	end)
 
 	it("bounces nothing when the answer has not moved", function()
@@ -1305,7 +1880,8 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		targetFrame.totShown = true
 		targetFrame:UpdateAuraContainerAnchors()
 
-		fw.eq((PerLines()), 1)
+		fw.eq((LineCaps()), 10)
+		fw.eq(Lines(21, 17, 2, 0), "1,1")
 	end)
 
 	it("keeps the player's count when the client will not say", function()
@@ -1316,9 +1892,11 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 			return secret
 		end
 
+		local wide = LineCaps()
+
 		local ok, err = pcall(function()
 			module:Refresh()
-			fw.eq((PerLines()), options.PerRow)
+			fw.eq((LineCaps()), wide)
 		end)
 
 		targetFrame.IsTargetOfTargetShown = real
@@ -1412,6 +1990,162 @@ fw.describe("Target & Focus - how the target rows stack", function()
 			"and every debuff icon too, got " .. tostring(debuffs._flowAnchorPoint))
 		assert(buffs:GetPoint(1) == "TOPLEFT" and debuffs:GetPoint(1) == "TOPLEFT",
 			"and each row hangs by that same corner, got " .. tostring(buffs:GetPoint(1)))
+	end)
+end)
+
+fw.describe("Target & Focus - the room an empty row takes", function()
+	local HELPFUL, HARMFUL = { Helpful = true, Mine = true }, { Mine = true }
+
+	fw.before_each(function()
+		module:StopTesting()
+		env.enemies.target = nil
+		options.Size, options.OtherSize = 21, 17
+		Enable(true)
+		module:Refresh()
+		acm.tickAll(400)
+		ClientHangsBarBelowAuras()
+	end)
+
+	local it = CleanedUp(function()
+		module:StopTesting()
+		env.enemies.target = nil
+		env.phased.target = nil
+		targetFrame.buffsOnTop = nil
+		options.Size = dbDefaults.Modules.TargetFocusAuras.Size
+		options.OtherSize = dbDefaults.Modules.TargetFocusAuras.OtherSize
+		options.MyBuffs, options.MyDebuffs = false, false
+		Enable(false)
+		module:Refresh()
+		targetFrame.spellbar.layoutAspect = nil
+		ClientHangsBarBelowFrame()
+	end)
+
+	---Where things land for some auras, in pixels from the frame's edge towards the rows.
+	---@param leading table
+	---@param trailing table
+	---@param auras table[]
+	---@return number trailingTop, number bar
+	local function Depths(leading, trailing, auras)
+		local _, _, _, _, leadingY = leading:GetPoint(1)
+		local _, _, _, _, trailingY = trailing:GetPoint(1)
+		local _, hangsOff, _, _, barY = targetFrame.spellbar:GetPoint(1)
+		local sign = targetFrame.buffsOnTop and 1 or -1
+		local trailingTop = (leadingY + trailingY) * sign + acm.flowLayout(leading, auras).Height
+
+		assert(hangsOff == trailing or targetFrame.buffsOnTop, "the bar hangs off the outer row")
+
+		return trailingTop, trailingTop + acm.flowLayout(trailing, auras).Height - barY
+	end
+
+	---@param leading table
+	---@param trailing table
+	---@param leads table
+	---@param trails table
+	local function CheckRoom(leading, trailing, leads, trails)
+		-- The leading row starts 9 pixels up over the frame's edge, and an empty row is 1 tall.
+		local top, bar = Depths(leading, trailing, { leads, trails })
+
+		fw.eq(top, -9 + 21 + 6, "both filled keeps the gap between them")
+		fw.eq(bar, top + 21 + 10, "and the bar ten under the last icons")
+
+		top, bar = Depths(leading, trailing, { trails })
+		fw.eq(top, -9 + 1, "an empty leading row leaves the other in its place")
+		fw.eq(bar, top + 21 + 10)
+
+		top, bar = Depths(leading, trailing, { leads })
+		fw.eq(top, -9 + 21 + 6)
+		fw.eq(bar, -9 + 21 + 10 + 1, "an empty outer row adds only its own pixel")
+
+		top, bar = Depths(leading, trailing, {})
+		fw.eq(top, -9 + 1)
+		fw.eq(bar, -9 + 2 + 4, "with neither the bar is back near the frame")
+	end
+
+	it("leaves the gap only under a filled row, for both sides", function()
+		local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
+
+		CheckRoom(buffs, debuffs, HELPFUL, HARMFUL)
+
+		env.enemies.target = true
+		module:Refresh()
+		CheckRoom(debuffs, buffs, HARMFUL, HELPFUL)
+	end)
+
+	it("does the same above the frame", function()
+		local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
+
+		targetFrame.buffsOnTop = true
+		targetFrame:ConfigureAuraContainer()
+
+		fw.eq((Depths(buffs, debuffs, { HELPFUL, HARMFUL })), -6 + 21 + 6)
+		fw.eq((Depths(buffs, debuffs, { HARMFUL })), -6 + 1)
+	end)
+
+	it("fills the spacer exactly when the row draws, whoever the unit is and whatever is hidden", function()
+		local rows = {
+			[BUFF_SPACER_GROUP] = BuffContainer(targetFrame),
+			[DEBUFF_SPACER_GROUP] = DebuffContainer(targetFrame),
+		}
+		local realIsUnit = _G.UnitIsUnit
+		local flags = { false, true }
+
+		local function CheckSpacers(label)
+			for spacer, row in pairs(rows) do
+				for _, helpful in ipairs(flags) do
+					for _, mine in ipairs(flags) do
+						local icons, spacers = 0, 0
+
+						for _, placed in ipairs(acm.flowLayout(row, { { Helpful = helpful, Mine = mine } }).Placed) do
+							if placed.Key == spacer then
+								spacers = spacers + 1
+							else
+								icons = icons + 1
+							end
+						end
+
+						assert(icons == spacers, ("%s with %s: %d icons, %d spacers"):format(spacer, label, icons, spacers))
+					end
+				end
+			end
+		end
+
+		local ok, err = pcall(function()
+			for _, enemy in ipairs(flags) do
+				for _, isPlayer in ipairs(flags) do
+					for _, phased in ipairs(flags) do
+						for _, onlyMine in ipairs(flags) do
+							env.enemies.target = enemy or nil
+							env.phased.target = phased or nil
+							options.MyBuffs, options.MyDebuffs = onlyMine, onlyMine
+							_G.UnitIsUnit = function()
+								return isPlayer
+							end
+							module:Refresh()
+							CheckSpacers(("enemy=%s player=%s phased=%s mine=%s"):format(tostring(enemy),
+								tostring(isPlayer), tostring(phased), tostring(onlyMine)))
+						end
+					end
+				end
+			end
+		end)
+
+		_G.UnitIsUnit = realIsUnit
+
+		assert(ok, err)
+	end)
+
+	it("hands the spacers the same candidate filters as their rows", function()
+		options.ShortBuffsOnly, options.MyDebuffs = true, true
+		env.enemies.target = true
+		module:Refresh()
+		options.ShortBuffsOnly = false
+
+		local buffs, debuffs = BuffContainer(targetFrame)._groups, DebuffContainer(targetFrame)._groups
+
+		assert(buffs[ENEMY_BUFF_GROUP].candidateFilters.maxDuration, "the buffs are narrowed")
+		assert(debuffs[TARGET_DEBUFF_GROUP].candidateFilters.isFromPlayerOrPlayerPet, "and so are the debuffs")
+		assert(buffs[BUFF_SPACER_GROUP].candidateFilters == buffs[ENEMY_BUFF_GROUP].candidateFilters)
+		assert(debuffs[DEBUFF_SPACER_GROUP].candidateFilters == debuffs[TARGET_DEBUFF_GROUP].candidateFilters)
 	end)
 end)
 
@@ -1550,7 +2284,7 @@ fw.describe("Target & Focus - which row sits nearest the frame", function()
 			assert(relativeTo == row, "the bar hangs off the outer row")
 			fw.eq(point, "TOPLEFT")
 			fw.eq(relativePoint, "BOTTOMLEFT")
-			fw.eq(y, -5, "with no gap of its own")
+			fw.eq(y, -4, "the client's ten pixels, less the six the row ends in")
 		end
 
 		ClientHangsBarBelowAuras()
@@ -1573,19 +2307,19 @@ fw.describe("Target & Focus - which row sits nearest the frame", function()
 
 		local buffs, debuffs = PreviewRows()
 
-		CheckPins(buffs, debuffs, false, 9)
+		CheckPins(buffs, debuffs, false, 9, 6)
 
 		env.enemies.target = true
 		Fire("PLAYER_TARGET_CHANGED")
-		CheckPins(debuffs, buffs, false, 9)
+		CheckPins(debuffs, buffs, false, 9, 6)
 
 		env.enemies.target = nil
 		Fire("PLAYER_TARGET_CHANGED")
-		CheckPins(buffs, debuffs, false, 9)
+		CheckPins(buffs, debuffs, false, 9, 6)
 
 		env.missingUnits.target = true
 		module:Refresh()
-		CheckPins(debuffs, buffs, false, 9)
+		CheckPins(debuffs, buffs, false, 9, 6)
 	end)
 
 	it("hangs the cast bar off the preview's outer row", function()
@@ -1593,9 +2327,10 @@ fw.describe("Target & Focus - which row sits nearest the frame", function()
 		module:StartTesting()
 
 		local buffs = PreviewRows()
-		local _, relativeTo = targetFrame.spellbar:GetPoint(1)
+		local _, relativeTo, _, _, y = targetFrame.spellbar:GetPoint(1)
 
 		assert(relativeTo == buffs, "the preview buffs are the outer row on an enemy")
+		fw.eq(y, -10, "as far below the icons as the live rows leave it")
 	end)
 end)
 
@@ -1987,6 +2722,9 @@ fw.describe("Target & Focus - the focus frame", function()
 	local it = CleanedUp(function()
 		env.enemies.focus = nil
 		focusFrame.smallSize, focusFrame.haveToT = nil, nil
+		focusFrame.spellbar:SetScale(1)
+		options.Size = dbDefaults.Modules.TargetFocusAuras.Size
+		options.OtherSize = dbDefaults.Modules.TargetFocusAuras.OtherSize
 		Enable(false)
 		module:Refresh()
 	end)
@@ -2020,6 +2758,65 @@ fw.describe("Target & Focus - the focus frame", function()
 		assert(relativeTo == focusFrame, "anchored to the frame, not to nothing")
 		assert(point == "TOPLEFT" and relativePoint == "BOTTOMLEFT" and x == 43 and y == 5,
 			"at the client's own offsets, got " .. x .. ", " .. y)
+	end)
+
+	---@param expected number
+	local function CheckBarY(expected)
+		local y = select(5, focusFrame.spellbar:GetPoint(1))
+
+		assert(math.abs(y - expected) < 0.001, "expected the bar at " .. expected .. ", got " .. y)
+	end
+
+	it("measures the rows' gap in the scaled bar's own pixels on a small frame", function()
+		focusFrame.smallSize = true
+		focusFrame.spellbar:SetScale(1.333)
+		module:Refresh()
+
+		CheckBarY(-10 + 6 / 1.333)
+	end)
+
+	it("measures the drop beside target of target the same way", function()
+		local bar = focusFrame.spellbar
+		local real = bar.HasAnyForbiddenAspects
+
+		bar.HasAnyForbiddenAspects = function()
+			return false
+		end
+		focusFrame.smallSize, focusFrame.haveToT = true, true
+		bar:SetScale(1.333)
+		options.Size, options.OtherSize = 30, 17
+
+		local ok, err = pcall(function()
+			module:Refresh()
+			CheckBarY(-48 - 24 / 1.333)
+			fw.eq(select(4, bar:GetPoint(1)), 38)
+		end)
+
+		bar.HasAnyForbiddenAspects = real
+
+		assert(ok, err)
+	end)
+
+	it("takes a scale it cannot use as one", function()
+		local bar = focusFrame.spellbar
+		local real = bar.GetScale
+		local answer
+
+		bar.GetScale = function()
+			return answer
+		end
+
+		local ok, err = pcall(function()
+			for _, unusable in ipairs({ wow.markSecret({}), 0, false }) do
+				answer = unusable or nil
+				module:Refresh()
+				CheckBarY(-4)
+			end
+		end)
+
+		bar.GetScale = real
+
+		assert(ok, err)
 	end)
 end)
 
@@ -2480,5 +3277,207 @@ fw.describe("Target & Focus - your own auras and other people's", function()
 		module:Refresh()
 
 		fw.eq(SizesDrawn()[24], 1, "a single icon is yours")
+	end)
+end)
+
+fw.describe("Target & Focus - a cast bar on a frame seen for the first time", function()
+	local realTargetFrame
+
+	---A target frame the module has never met. Its bar gains the layout aspect the way the client
+	---spreads it, by being anchored to a container as that container gains a group.
+	---@param spreads boolean
+	---@return table frame, table bar
+	local function NewTargetFrame(spreads)
+		local frame = _G.CreateFrame("Frame", nil, _G.UIParent)
+		local bar = _G.CreateFrame("Frame", nil, frame)
+		local clearAllPoints, setPoint = bar.ClearAllPoints, bar.SetPoint
+
+		local function Spread()
+			local _, relativeTo = bar:GetPoint(1)
+
+			if spreads and relativeTo and relativeTo._groups and next(relativeTo._groups) then
+				bar.layoutAspect = true
+			end
+		end
+
+		bar.moves = 0
+		bar.HasAnyForbiddenAspects = function()
+			Spread()
+
+			return bar.layoutAspect == true
+		end
+		bar.ClearAllPoints = function(self)
+			Spread()
+			clearAllPoints(self)
+		end
+		bar.SetPoint = function(self, point, relativeTo, ...)
+			local restricted = relativeTo._groups and next(relativeTo._groups)
+
+			assert(not restricted or bar.layoutAspect, "the client refuses this anchor")
+			bar.moves = bar.moves + 1
+			setPoint(self, point, relativeTo, ...)
+		end
+		frame.spellbar = bar
+		frame.haveToT = true
+		hookable[bar] = true
+		_G.TargetFrame = frame
+
+		return frame, bar
+	end
+
+	fw.before_each(function()
+		realTargetFrame = targetFrame
+		module:StopTesting()
+		options.Size, options.OtherSize = 21, 17
+		Enable(true)
+	end)
+
+	local it = CleanedUp(function()
+		_G.TargetFrame = realTargetFrame
+		options.Size = dbDefaults.Modules.TargetFocusAuras.Size
+		options.OtherSize = dbDefaults.Modules.TargetFocusAuras.OtherSize
+		Enable(false)
+		module:Refresh()
+	end)
+
+	---@param bar table
+	---@param frame table
+	---@param expectedY number
+	local function CheckByFrame(bar, frame, expectedY)
+		local _, relativeTo, _, x, y = bar:GetPoint(1)
+
+		assert(relativeTo == frame, "the bar hangs off the frame")
+		fw.eq(x .. " " .. y, "43 " .. expectedY)
+	end
+
+	it("follows the rows beside target of target without the client's help", function()
+		local frame, bar = NewTargetFrame(true)
+
+		bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 43, -46)
+		module:Refresh()
+
+		local _, relativeTo = bar:GetPoint(1)
+
+		assert(relativeTo == BuffContainer(frame) or relativeTo == DebuffContainer(frame), "it hangs off a row")
+
+		Enable(false)
+		module:Refresh()
+		CheckByFrame(bar, frame, -46)
+	end)
+
+	it("falls back to the client's spot, lowered, where the aspect does not spread", function()
+		local frame, bar = NewTargetFrame(false)
+
+		bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 43, -46)
+		module:Refresh()
+		CheckByFrame(bar, frame, -52)
+
+		Enable(false)
+		module:Refresh()
+		CheckByFrame(bar, frame, -46)
+	end)
+
+	it("goes straight back to the client's spot without target of target", function()
+		local frame, bar = NewTargetFrame(false)
+
+		frame.haveToT = nil
+		bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 43, 5)
+		module:Refresh()
+
+		CheckByFrame(bar, frame, 5)
+	end)
+
+	it("never moves a bar another addon has placed", function()
+		local _, bar = NewTargetFrame(true)
+
+		bar:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
+		module:Refresh()
+		fw.eq(bar.moves, 1)
+	end)
+
+	---@param bar table
+	---@param frame table
+	local function CheckHeldUnderRows(bar, frame)
+		local _, relativeTo = bar:GetPoint(1)
+
+		assert(relativeTo == DebuffContainer(frame), "the bar hangs off the outer row")
+		assert(bar:IsClampedToScreen(), "and is held under target of target")
+	end
+
+	---Puts target of target beside the frame and has the client move the bar for it.
+	---@param frame table
+	---@param bar table
+	local function ShowToT(frame, bar)
+		frame.haveToT = true
+		bar:ClearAllPoints()
+		bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 43, -46)
+	end
+
+	---@param frame table
+	local function AddToT(frame)
+		frame.totFrame = _G.CreateFrame("Button", nil, frame)
+		frame.totFrame:SetMockRect(0, 300, 120, 49)
+	end
+
+	it("gives the bar back with buffs on top, and takes it beside target of target after", function()
+		local frame, bar = NewTargetFrame(true)
+
+		AddToT(frame)
+		frame.haveToT = nil
+		frame.buffsOnTop = true
+		bar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 43, 5)
+		module:Refresh()
+		CheckByFrame(bar, frame, 5)
+
+		frame.buffsOnTop = nil
+		ShowToT(frame, bar)
+		CheckHeldUnderRows(bar, frame)
+	end)
+
+	it("puts a bar that never had an anchor on a row", function()
+		local frame, bar = NewTargetFrame(true)
+
+		frame.haveToT = nil
+		module:Refresh()
+
+		local _, relativeTo = bar:GetPoint(1)
+
+		assert(relativeTo == DebuffContainer(frame), "it hangs off the outer row")
+
+		Enable(false)
+		module:Refresh()
+		CheckByFrame(bar, frame, 5)
+	end)
+
+	it("puts a refused bar that never had an anchor at the client's spot", function()
+		local frame, bar = NewTargetFrame(false)
+
+		frame.haveToT = nil
+		module:Refresh()
+
+		CheckByFrame(bar, frame, 5)
+		fw.eq(bar:GetNumPoints(), 1)
+	end)
+
+	it("holds the bar under the rows when the first target after a login has a target", function()
+		local realExists = _G.UnitExists
+		local frame, bar = NewTargetFrame(true)
+
+		AddToT(frame)
+		frame.haveToT = nil
+		_G.UnitExists = function(unit)
+			return unit ~= "target" and realExists(unit)
+		end
+
+		local ok, err = pcall(function()
+			module:Refresh()
+		end)
+
+		_G.UnitExists = realExists
+		assert(ok, err)
+
+		Fire("PLAYER_TARGET_CHANGED")
+		ShowToT(frame, bar)
+		CheckHeldUnderRows(bar, frame)
 	end)
 end)

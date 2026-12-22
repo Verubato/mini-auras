@@ -881,19 +881,22 @@ type, such as Weakened Soul, in red. There is no switch for the ring, and buffs 
 On an enemy the debuffs come first, nearest the frame, and the buffs after them. On a friendly unit
 the buffs come first. This is the order Blizzard's own frames use, and it follows the unit as you
 switch target or a duel starts. A small gap separates the two rows. When the first row is empty the
-second moves up to take its place, a few pixels further from the frame. In each row the auras cast
-by you, your pet, or your vehicle come first at **My aura size**, and everyone else's follow at
-**Other aura size**. When the unit is you, all of its buffs use **My aura size**. Its debuffs still
-use both sizes. While a unit is too far away for the game to say who cast its auras, such as a party
-member in another zone, both rows use My aura size alone.
+second moves up to take its place, with no gap. In each row the auras cast by you, your pet, or your
+vehicle come first at **My aura size**, and everyone else's follow at **Other aura size**. When the
+unit is you, all of its buffs use **My aura size**. Its debuffs still use both sizes. While a unit
+is too far away for the game to say who cast its auras, such as a party member in another zone, both
+rows use My aura size alone.
 
-The cast bar moves below these rows once the game allows it, which is after it has first hung the
-bar under its own auras. A bar another addon has placed stays where it is. While target of target
-shows, the rows wrap sooner to stay clear of it, and the cast bar only moves if the game would have
-hung it under its own auras. With buffs on top, the rows sit above the frame, wrap upwards, and
-clear the threat number, and the cast bar stays where the game puts it. A friendly unit never gets
-the purge glow, even one you cannot assist. The game's own icons are invisible but still take the
-mouse, so an empty spot under the frame can show a tooltip for a buff the filters hide.
+The cast bar moves below these rows. If another addon has anchored it to something other than the
+target or focus frame, it stays where it is. If another addon only shifts the bar, the shift is
+undone for as long as this module places the bar. While target of target shows, the rows wrap sooner to
+stay clear of it, and the cast bar still hangs below the rows but never higher than just under
+target of target. If the game does not let the bar follow the rows, it stays at the game's own spot.
+Beside target of target that spot is lowered enough to clear two lines of these icons. With buffs on
+top, the rows sit above the frame, wrap upwards, and clear the threat number, and the cast bar stays
+where the game puts it. A friendly unit never gets the purge glow, even one you cannot assist. The
+game's own icons are invisible but still take the mouse, so an empty spot under the frame can show a
+tooltip for a buff the filters hide.
 
 - **Enable in** - World, Arena, Battlegrounds, Dungeons, and Raids, **all off** by default. It is
   its own module, so it works with every Frame Auras part switched off. Test mode previews the rows

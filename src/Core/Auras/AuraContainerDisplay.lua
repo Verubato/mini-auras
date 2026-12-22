@@ -96,6 +96,9 @@ local LABEL_COLOR = { 1, 0.1, 0.1 }
 
 -- How often the deferred restyle retry runs while any display is stale (see RestyleButtons).
 local RESTYLE_RETRY_INTERVAL = 1
+
+local SPACER_BUTTON_SIZE = 1
+
 -- The container's own default unit, and what RequestRefresh points one at to make the engine see
 -- a unit change for a token whose occupant moved.
 local NO_UNIT = "none"
@@ -1505,14 +1508,24 @@ local function InitializeLabelButton(instance, button)
 	StyleButton(instance, button)
 end
 
+---Builds a spacer group's button, which takes up room and nothing else. It stays out of Buttons, so
+---no restyle ever reaches it.
+---@param button table
+local function InitializeSpacerButton(button)
+	button:SetSize(SPACER_BUTTON_SIZE, SPACER_BUTTON_SIZE)
+	button:SetAlpha(0)
+	button:EnableMouse(false)
+end
+
 ---How far one line of icons may reach before it wraps, or nil for a display that never wraps.
 ---@param instance AuraContainerDisplay
 ---@return number?
 local function LineSize(instance)
 	local perLine = instance.PerLine
+	local lineWidth = instance.LineWidth
 
 	if not perLine or perLine < 1 then
-		return nil
+		return lineWidth
 	end
 
 	local size = instance.Size
@@ -1527,7 +1540,9 @@ local function LineSize(instance)
 	end
 
 	-- Every scaled icon a group can land on one line counts, or a full line wraps early.
-	return perLine * size + perLine * instance.Spacing + premium
+	local byCount = perLine * size + perLine * instance.Spacing + premium
+
+	return lineWidth and math.min(byCount, lineWidth) or byCount
 end
 
 ---@param instance AuraContainerDisplay
@@ -1568,6 +1583,18 @@ local function BuildGroupLayout(instance, group)
 	local size = GroupSize(instance, group)
 
 	group.OwnLayout = layout
+
+	if group.Spacer then
+		layout.elementWidth = SPACER_BUTTON_SIZE
+		layout.elementHeight = SPACER_BUTTON_SIZE
+		layout.forceNewLine = true
+		-- The button itself makes up the rest of the spacer.
+		layout.groupLineSpacing = group.Spacer - SPACER_BUTTON_SIZE
+		layout.layoutIndex = math.huge
+
+		return layout
+	end
+
 	layout.elementSpacing = instance.Spacing
 	layout.lineSpacing = instance.Spacing
 	layout.elementSpacingX = instance.Spacing
@@ -1643,7 +1670,11 @@ local function AddGroup(instance, group)
 		-- The group is captured rather than its colour, because initializeFrame is the only place
 		-- a button can be styled and a button that holds the group can still be recoloured later.
 		initializeFrame = function(button)
-			instance.Initialize(instance, button, group)
+			if group.Spacer then
+				InitializeSpacerButton(button)
+			else
+				instance.Initialize(instance, button, group)
+			end
 		end,
 		layout = BuildGroupLayout(instance, group),
 	})
@@ -1757,6 +1788,10 @@ function M:New(parent, unit, groups, size, spacing, moduleName, options)
 
 	instance.Initialize = initialize
 	StoreGroupGlow(instance)
+
+	if options.BeforeGroups then
+		options.BeforeGroups(frame)
+	end
 
 	for _, group in ipairs(groups) do
 		instance.GroupsByKey[group.Key] = group
@@ -2325,6 +2360,18 @@ function M:SetPerLine(perLine)
 	ApplyFlowLayout(self)
 end
 
+---How wide a line may get before the row wraps, on top of any count. Nil leaves the count alone to
+---decide. Container-level like the count, so it can change at any time.
+---@param lineWidth number?
+function M:SetLineWidth(lineWidth)
+	if self.LineWidth == lineWidth then
+		return
+	end
+
+	self.LineWidth = lineWidth
+	ApplyFlowLayout(self)
+end
+
 ---Whether the engine classifies every aura before the candidate filters see it, which is what the
 ---dispellable filter reads. The work runs per aura, on every unit the display follows.
 ---@param processing boolean
@@ -2626,6 +2673,8 @@ end
 ---Changed after creation with SetGroupSizeScale.
 ---@field LayoutIndex number? Where this group sits in the row, for a display whose groups are not
 ---declared in the order they are drawn in. Unset leaves the engine on declaration order.
+---@field Spacer number? Draws nothing and makes the container this many pixels longer, on a line of
+---its own after every other group, while an aura matches. At least 1. Fixed at creation.
 ---@field OwnLayout table? The layout table this group is declared and re-declared with, refilled
 ---rather than rebuilt so the engine may keep the reference. Never set by a caller.
 ---@field Glow boolean? Whether this group's icons carry the glow, overriding the display-wide
@@ -2660,6 +2709,8 @@ end
 ---@field StockIcons boolean? Draw the art whole and square, silver frame included, the way the
 ---game's own aura buttons do. Overrides the icon zoom option.
 ---@field Minimal boolean? Skip the dispel border and the glow frame.
+---@field BeforeGroups fun(container: table)? Called once with the container before any group is
+---declared on it, which is the last moment it carries no layout restriction.
 ---@field Label string? Render every button as this text and nothing else, no icon, cooldown or
 ---chrome. The engine shows the button while a matching aura is present, so the text works as a
 ---presence-driven warning label with no aura reads. Styled via Style.LabelFontSize/Flags.
@@ -2691,8 +2742,9 @@ end
 ---@class AuraContainerDisplay
 ---@field Frame table The AuraContainer frame (anchor/show/hide through this).
 ---@field PerLine number? Icons per line before the row wraps. Nil never wraps.
+---@field LineWidth number? Pixels a line may take before the row wraps. Nil sets no such limit.
 ---@field LineCapped boolean? Whether a wrap cap has been published to the engine, so dropping
----PerLine can take it back off again.
+---PerLine and LineWidth can take it back off again.
 ---@field Processing boolean? The aura processing policy last published, so an unchanged one
 ---does not cost a full re-parse.
 ---@field NextPendingGroup number? Index into Groups of the next group a deferred build owes.

@@ -401,7 +401,9 @@ function M.NewFrame(frameType, name, parent, template)
 	function frame:SetFlattensRenderLayers(value)
 		frame._flattens = value
 	end
-	function frame:SetAlpha() end
+	function frame:SetAlpha(alpha)
+		frame._alpha = alpha
+	end
 	function frame:SetAlphaFromBoolean() end
 	function frame:RegisterForDrag() end
 	function frame:SetMovable(movable)
@@ -410,7 +412,19 @@ function M.NewFrame(frameType, name, parent, template)
 	function frame:IsMovable()
 		return frame._movable == true
 	end
-	function frame:SetClampedToScreen() end
+	function frame:SetClampedToScreen(clamped)
+		frame._clamped = clamped
+	end
+	function frame:IsClampedToScreen()
+		return frame._clamped == true
+	end
+	function frame:SetClampRectInsets(left, right, top, bottom)
+		frame._clampInsets = { left, right, top, bottom }
+	end
+	function frame:GetClampRectInsets()
+		local insets = frame._clampInsets or { 0, 0, 0, 0 }
+		return insets[1], insets[2], insets[3], insets[4]
+	end
 	function frame:SetDontSavePosition() end
 	function frame:StartMoving() end
 	function frame:StopMovingOrSizing() end
@@ -560,6 +574,7 @@ end
 local function NewAuraContainer(name, parent, template)
 	local container = M.NewFrame("AuraContainer", name, parent, template)
 	container._groups = {}
+	container._groupOrder = {}
 	container._unit = "none"
 	container._enabled = true
 	container._buttons = {}
@@ -615,6 +630,7 @@ local function NewAuraContainer(name, parent, template)
 			buttons = {},
 		}
 		container._groups[groupKey] = group
+		container._groupOrder[#container._groupOrder + 1] = groupKey
 
 		-- Like the client, a batch of buttons is created up-front and each one initialized.
 		for _ = 1, M.batchSize do
@@ -729,6 +745,90 @@ function M.passesSpellIdFilters(container, groupKey, aura)
 	end
 
 	return filters.includeSpellIDs == nil or filters.includeSpellIDs[aura.spellId] == true
+end
+
+---Whether a declared group would claim an aura, going by who cast it.
+---@param group table
+---@param aura { Helpful: boolean?, Mine: boolean? }
+---@return boolean
+local function Claims(group, aura)
+	local answers = {
+		HELPFUL = aura.Helpful == true,
+		HARMFUL = aura.Helpful ~= true,
+		PLAYER = aura.Mine == true,
+		["!PLAYER"] = aura.Mine ~= true,
+	}
+
+	for token in group.filterString:gmatch("[^|]+") do
+		assert(answers[token] ~= nil, "the layout model does not know " .. token)
+
+		if not answers[token] then
+			return false
+		end
+	end
+
+	local filters = group.candidateFilters
+
+	return not (filters and filters.isFromPlayerOrPlayerPet) or aura.Mine == true
+end
+
+---Lays a container's groups out over some auras, as AnchorUtil.ApplyFlowLayout does for a row that
+---runs across and wraps. Y counts away from the edge the row grows from.
+---@param container table
+---@param auras { Helpful: boolean?, Mine: boolean? }[]
+---@return { Width: number, Height: number, Lines: number, Placed: { Key: string, X: number, Y: number, Size: number }[] }
+function M.flowLayout(container, auras)
+	local maximum = container._flowMaxLineSize or math.huge
+	local result = { Width = 0, Height = 0, Lines = 0, Placed = {} }
+	local keys, places = {}, {}
+	local line, y, linePrimary, lineCross = 1, 0, 0, 0
+
+	for index, key in ipairs(container._groupOrder) do
+		keys[index] = key
+		places[key] = container._groups[key].layout.layoutIndex or index
+	end
+
+	table.sort(keys, function(left, right)
+		return places[left] < places[right]
+	end)
+
+	local function Advance(gap)
+		y = y + lineCross + gap
+		line, linePrimary, lineCross = line + 1, 0, 0
+	end
+
+	for _, key in ipairs(keys) do
+		local group = container._groups[key]
+		local layout = group.layout
+		local count = 0
+
+		for _, aura in ipairs(auras) do
+			if count < group.maxFrameCount and Claims(group, aura) then
+				count = count + 1
+			end
+		end
+
+		if count > 0 and #result.Placed > 0 and layout.forceNewLine then
+			Advance(layout.groupLineSpacing or layout.lineSpacing or 0)
+		end
+
+		for _ = 1, count do
+			if linePrimary > 0 and linePrimary + layout.elementWidth > maximum then
+				Advance(layout.lineSpacing or 0)
+			end
+
+			result.Placed[#result.Placed + 1] = { Key = key, X = linePrimary, Y = y, Size = layout.elementHeight }
+			result.Width = math.max(result.Width, linePrimary + layout.elementWidth)
+			result.Height = math.max(result.Height, y + layout.elementHeight)
+			linePrimary = linePrimary + layout.elementWidth + (layout.elementSpacing or 0)
+			lineCross = math.max(lineCross, layout.elementHeight)
+		end
+	end
+
+	result.Lines = #result.Placed > 0 and line or 0
+	result.Width, result.Height = math.max(result.Width, 1), math.max(result.Height, 1)
+
+	return result
 end
 
 function M.tickAll(times)
