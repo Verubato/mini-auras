@@ -745,10 +745,11 @@ they had, and a row the player had off is never turned on.
 
 Pets is the last switch on that row, and is not in 5.48.0 or earlier. It is not a place, and it
 covers both the Buffs and Debuffs rows. The game's raid-style party and raid pet frames then get the
-same rows, filters, sizes, and spell list as the players. A row still needs its own switch on.
-They never get a kick icon or a Missing Buff icon. The player's own pet frame beside the player
-frame, and the pets on the standard party frames, are not covered. The game draws no auras of its
-own on raid-style pet frames, so with the switch off they stay empty.
+same rows, filters, and spell list as the players. Their icons use **Pet icon size**, set on each
+row's own tab, because a pet frame is much shorter. A row still needs its own switch on. They never
+get a kick icon or a Missing Buff icon. The player's own pet frame beside the player frame, and the
+pets on the standard party frames, are not covered. The game draws no auras of its own on raid-style
+pet frames, so with the switch off they stay empty.
 
 Four sub-tabs: Buffs, Debuffs, Missing Buff, and Spells. The first three each carry their own
 switch, and **all three ship switched off**. Spells is the buff whitelist that the Buffs tab
@@ -765,7 +766,8 @@ end, because flipping it makes the client rebuild the raid frames. Since 5.47.1 
 value is kept per character, nothing is written until the character's own settings have loaded,
 and while the switch is on the cvar is set back to 0 whenever something turns it on again.
 
-- Icon size 15-50 (percent of the frame's own height, default 35), max icons 1-9 (default 6),
+- Icon size 15-50 (percent of the frame's own height, default 35), pet icon size 15-100 (percent of
+  the pet frame's height, default 60, not in 5.48.0 or earlier), max icons 1-9 (default 6),
   icons per row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0).
 - **Filtered** (on) - show only the spells ticked on the Spells tab. Off shows every buff that gets
   past the other filters.
@@ -802,9 +804,10 @@ flagged crowd control debuff goes to the crowd control group behind it instead. 
 switches never narrow the lead group, so an undispellable boss or role debuff still
 shows.
 
-- Icon size 15-50 (percent of the frame's height, default 35), max icons 1-9 (default 2), icons per
-  row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0), lead size
-  1.0-2.0 in steps of 0.05 (default 1.4).
+- Icon size 15-50 (percent of the frame's height, default 35), pet icon size 15-100 (percent of the
+  pet frame's height, default 60, not in 5.48.0 or earlier), max icons 1-9 (default 2),
+  icons per row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0), lead
+  size 1.0-2.0 in steps of 0.05 (default 1.4).
 - **Dispellable by me** (on) and **Dispellable by raid** (off) - only the debuffs your own spec, or
   respectively somebody in the group, can dispel. Mutually exclusive in the config UI: ticking one
   clears the other, and switching the active one off leaves both off rather than turning the other

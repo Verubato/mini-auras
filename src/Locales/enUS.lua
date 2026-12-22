@@ -526,6 +526,8 @@ L:SetDefaultStrings({
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Icon height in pixels for the auras you or your pet cast, and for every buff on yourself.",
 	["Icon height in pixels for the auras other people cast."] = "Icon height in pixels for the auras other people cast.",
 	["Icon size"] = "Icon size",
+	["Pet icon size"] = "Pet icon size",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Icon height on pet frames, as a percentage of the pet frame's own height.",
 	["Icons per row"] = "Icons per row",
 	["Lead size"] = "Lead size",
 	["Instances only"] = "Instances only",

@@ -523,6 +523,8 @@ L:RegisterLocale("frFR", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Hauteur de l'icône en pixels pour les auras lancées par vous ou votre familier, et pour toutes les améliorations sur vous-même.",
 	["Icon height in pixels for the auras other people cast."] = "Hauteur de l'icône en pixels pour les auras lancées par les autres.",
 	["Icon size"] = "Taille des icônes",
+	["Pet icon size"] = "Taille (familiers)",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Hauteur de l'icône sur les cadres de familier, en pourcentage de la hauteur de ce cadre.",
 	["Icons per row"] = "Icônes par rangée",
 	["Lead size"] = "Taille de tête",
 	["Instances only"] = "Instances seulement",

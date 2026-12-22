@@ -13,8 +13,8 @@ local spells = addon.Modules.FrameAuras.Spells
 local verticalSpacing = mini.VerticalSpacing
 local horizontalSpacing = mini.HorizontalSpacing
 local COLUMNS = 2
--- The two aura tabs carry a third control on their second slider row. That one row is laid on a
--- grid of its own because the page has no height left for another line.
+-- The two aura tabs lay their sliders three to a row, because the page has no height left for
+-- another line.
 local TRIPLE_COLUMNS = 3
 -- A slider stacks its name and its value box above the bar, so it needs more clearance over it
 -- than a control whose label sits beside it. Measured from the bar, which is what gets anchored.
@@ -25,12 +25,12 @@ local SLIDER_ROW_GAP = verticalSpacing * 3
 -- scrolled to. Sized inside the window's own viewport, so only the spell list needs a scrollbar.
 local TAB_HEIGHT = 490
 
--- The ranges each setting is held inside. Icon sizes on the party and raid frames are a share of
--- the frame's own height, and past half of it the row covers the frame it sits on. The target
--- frame is a fixed size, so its icons are given one in pixels.
+-- Past half a member frame's height the row covers the frame. A pet frame is short enough that its
+-- icons may need all of it.
 local BOUNDS = {
 	Buffs = {
 		Size = { Min = 15, Max = 50 },
+		PetSize = { Min = 15, Max = 100 },
 		MaxIcons = { Min = 1, Max = 9 },
 		PerRow = { Min = 1, Max = 6 },
 		Padding = { Min = 0, Max = 5 },
@@ -38,6 +38,7 @@ local BOUNDS = {
 	},
 	Debuffs = {
 		Size = { Min = 15, Max = 50 },
+		PetSize = { Min = 15, Max = 100 },
 		MaxIcons = { Min = 1, Max = 9 },
 		PerRow = { Min = 1, Max = 6 },
 		Padding = { Min = 0, Max = 5 },
@@ -66,7 +67,6 @@ local GROW_OPTIONS = {
 -- A compact unit frame is small enough that a wider range would only ever throw the row off it.
 local OFFSET_RANGE = 50
 
-local columnWidth
 local controlWidth
 local tripleColumnWidth
 local tripleControlWidth
@@ -230,14 +230,16 @@ local function BuildBuffs(content, options)
 	local layout = helpers:BuildDivider(content, L["Layout"], top)
 
 	local size = Slider(content, options, "Buffs", "Size", L["Icon size"],
-		L["Icon height as a percentage of the unit frame's own height."])
+		L["Icon height as a percentage of the unit frame's own height."], tripleControlWidth)
 	size.Slider:SetPoint("TOPLEFT", layout, "BOTTOMLEFT", 0, -SLIDER_TOP_GAP)
 
-	-- Second column of the same row: anchored to its neighbour rather than to the page, so the
-	-- pair keeps its own label line whatever the labels above them are.
+	local petSize = Slider(content, options, "Buffs", "PetSize", L["Pet icon size"],
+		L["Icon height on pet frames, as a percentage of the pet frame's own height."], tripleControlWidth)
+	petSize.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", tripleColumnWidth, 0)
+
 	local maxIcons = Slider(content, options, "Buffs", "MaxIcons", L["Max icons"],
-		L["How many icons this row may show at once."])
-	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", columnWidth, 0)
+		L["How many icons this row may show at once."], tripleControlWidth)
+	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", tripleColumnWidth * 2, 0)
 
 	local perRow = Slider(content, options, "Buffs", "PerRow", L["Icons per row"],
 		L["How many icons fit on one row before the next one starts."], tripleControlWidth)
@@ -363,12 +365,16 @@ local function BuildDebuffs(content, options)
 	local layout = helpers:BuildDivider(content, L["Layout"], top)
 
 	local size = Slider(content, options, "Debuffs", "Size", L["Icon size"],
-		L["Icon height as a percentage of the unit frame's own height."])
+		L["Icon height as a percentage of the unit frame's own height."], tripleControlWidth)
 	size.Slider:SetPoint("TOPLEFT", layout, "BOTTOMLEFT", 0, -SLIDER_TOP_GAP)
 
+	local petSize = Slider(content, options, "Debuffs", "PetSize", L["Pet icon size"],
+		L["Icon height on pet frames, as a percentage of the pet frame's own height."], tripleControlWidth)
+	petSize.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", tripleColumnWidth, 0)
+
 	local maxIcons = Slider(content, options, "Debuffs", "MaxIcons", L["Max icons"],
-		L["How many icons this row may show at once."])
-	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", columnWidth, 0)
+		L["How many icons this row may show at once."], tripleControlWidth)
+	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", tripleColumnWidth * 2, 0)
 
 	local perRow = Slider(content, options, "Debuffs", "PerRow", L["Icons per row"],
 		L["How many icons fit on one row before the next one starts."], tripleControlWidth)
@@ -470,8 +476,7 @@ end
 
 ---@param panel table
 function M:Build(panel)
-	columnWidth = mini:ColumnWidth(COLUMNS, 0, 0)
-	controlWidth = columnWidth - horizontalSpacing
+	controlWidth = mini:ColumnWidth(COLUMNS, 0, 0) - horizontalSpacing
 	tripleColumnWidth = mini:ColumnWidth(TRIPLE_COLUMNS, 0, 0)
 	tripleControlWidth = tripleColumnWidth - horizontalSpacing
 	switchColumnWidth = mini:ColumnWidth(helpers.SwitchColumns, 0, 0)

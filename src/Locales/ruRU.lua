@@ -525,6 +525,8 @@ L:RegisterLocale("ruRU", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Высота иконки в пикселях для аур, наложенных вами или вашим питомцем, и для всех усилений на вас самих.",
 	["Icon height in pixels for the auras other people cast."] = "Высота иконки в пикселях для аур, наложенных другими.",
 	["Icon size"] = "Размер иконки",
+	["Pet icon size"] = "Размер у питомцев",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Высота иконки на рамках питомцев в процентах от высоты самой рамки.",
 	["Icons per row"] = "Иконок в ряду",
 	["Lead size"] = "Размер первых",
 	["Instances only"] = "Только в инстансах",

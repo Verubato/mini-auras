@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Added a Target & Focus page, with your own buff and debuff icons on those frames, a glow on the buffs you can purge, its own list of buffs to filter by, and switches to hide the numbers on buffs and on debuffs.
-- Added a Pets switch to the Enable in row of Frame Auras, which puts the buff and debuff icons on party and raid pet frames too.
+- Added a Pets switch to the Enable in row of Frame Auras, which puts the buff and debuff icons on party and raid pet frames too, at a size of their own.
 - Fixed countdown text rounding down, so a two hour buff you just got no longer reads 1h.
 - Party frame icons now refresh whenever ElvUI shows, hides, or reassigns a party or raid frame. This should help with icons missing in the first round of Solo Shuffle.
 

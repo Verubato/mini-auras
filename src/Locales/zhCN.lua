@@ -525,6 +525,8 @@ L:RegisterLocale("zhCN", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "你或你的宠物施放的光环，以及你自己身上所有增益的图标高度，以像素为单位。",
 	["Icon height in pixels for the auras other people cast."] = "其他人施放的光环的图标高度，以像素为单位。",
 	["Icon size"] = "图标大小",
+	["Pet icon size"] = "宠物图标大小",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "宠物框架上的图标高度，按宠物框架自身高度的百分比计算。",
 	["Icons per row"] = "每行图标数",
 	["Lead size"] = "前排大小",
 	["Instances only"] = "仅副本内",

@@ -523,6 +523,8 @@ L:RegisterLocale("ptBR", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Altura do ícone em pixels para as auras lançadas por você ou pelo seu ajudante, e para todos os bônus em você.",
 	["Icon height in pixels for the auras other people cast."] = "Altura do ícone em pixels para as auras lançadas por outros.",
 	["Icon size"] = "Tamanho do ícone",
+	["Pet icon size"] = "Tamanho nos pets",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Altura do ícone nos quadros de pets, como porcentagem da altura do próprio quadro.",
 	["Icons per row"] = "Ícones por linha",
 	["Lead size"] = "Tamanho principal",
 	["Instances only"] = "Somente em instâncias",

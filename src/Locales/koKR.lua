@@ -525,6 +525,8 @@ L:RegisterLocale("koKR", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "나 또는 내 소환수가 시전한 오라와 나에게 걸린 모든 버프의 픽셀 단위 아이콘 높이입니다.",
 	["Icon height in pixels for the auras other people cast."] = "다른 사람이 시전한 오라의 픽셀 단위 아이콘 높이입니다.",
 	["Icon size"] = "아이콘 크기",
+	["Pet icon size"] = "펫 아이콘 크기",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "펫 프레임의 아이콘 높이로, 펫 프레임 자체 높이에 대한 백분율입니다.",
 	["Icons per row"] = "줄당 아이콘 수",
 	["Lead size"] = "선두 크기",
 	["Instances only"] = "인스턴스에서만",

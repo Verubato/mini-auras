@@ -119,6 +119,7 @@ local FALLBACK_ICON_SIZE = 30
 local DEFAULT_MAX_ICONS = { Buffs = 6, Debuffs = 2 }
 local DEFAULT_PER_ROW = 3
 local DEFAULT_SIZE_PERCENT = 35
+local DEFAULT_PET_SIZE_PERCENT = 60
 local DEFAULT_FONT_SCALE = 1.0
 -- An icon sized off a party frame is about eighteen pixels, where the shared ratio leaves a count
 -- of six points.
@@ -366,7 +367,14 @@ end
 ---@return number
 local function IconSize(frame, side)
 	local options = SideOptions(side)
-	local percent = options and options.Size or DEFAULT_SIZE_PERCENT
+	local percent
+
+	if IsPetFrame(frame) then
+		percent = options and options.PetSize or DEFAULT_PET_SIZE_PERCENT
+	else
+		percent = options and options.Size or DEFAULT_SIZE_PERCENT
+	end
+
 	local size = pixels:ShareOfHeight(frame, percent)
 	local sides = lastIconSize[frame]
 

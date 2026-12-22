@@ -525,6 +525,8 @@ L:RegisterLocale("esES", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Altura del icono en píxeles para las auras que lanzáis tú o tu mascota, y para todos los beneficios que tengas tú.",
 	["Icon height in pixels for the auras other people cast."] = "Altura del icono en píxeles para las auras que lanzan otros.",
 	["Icon size"] = "Tamaño de icono",
+	["Pet icon size"] = "Tamaño en mascotas",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Altura del icono en los marcos de mascota, como porcentaje de la altura del propio marco.",
 	["Icons per row"] = "Iconos por fila",
 	["Lead size"] = "Tamaño principal",
 	["Instances only"] = "Solo en instancias",

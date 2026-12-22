@@ -699,6 +699,8 @@ local dbDefaults = {
 				-- A share of the frame's height rather than pixels, because a raid profile and a
 				-- party profile size their frames very differently.
 				Size = 35,
+				-- Larger, because a pet frame is only about half as tall as a member's.
+				PetSize = 60,
 				MaxIcons = 6,
 				PerRow = 3,
 				Padding = 1,
@@ -733,6 +735,7 @@ local dbDefaults = {
 			Debuffs = {
 				Enabled = false,
 				Size = 35,
+				PetSize = 60,
 				MaxIcons = 2,
 				PerRow = 3,
 				Padding = 1,

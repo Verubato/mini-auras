@@ -18,6 +18,8 @@ local PADDING_MAX = 5
 local PER_ROW_MAX = 6
 local FONT_SCALE_MAX = 2
 local SIZE_MAX = 50
+local PET_SIZE_MAX = 100
+local MAX_ICONS_MAX = 9
 
 ---@return table addon
 local function Load()
@@ -664,6 +666,32 @@ fw.describe("Frame Auras page - the icon size sliders", function()
 	end)
 end)
 
+fw.describe("Frame Auras page - the pet icon size sliders", function()
+	fw.it("gives each aura row one that writes its own size and leaves the member one alone", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local rows = {
+			{ Tab = addon.L["Mine"], Part = "Buffs" },
+			{ Tab = addon.L["Dispellable by me"], Part = "Debuffs" },
+		}
+		local frameAuras = addon.Framework:GetSavedVars().Modules.FrameAuras
+
+		for _, row in ipairs(rows) do
+			local slider = SliderOnTabWith(addon, row.Tab, PET_SIZE_MAX)
+
+			fw.not_nil(slider, row.Part .. " offers a pet size slider")
+			fw.eq(frameAuras[row.Part].PetSize, 60, row.Part .. " ships larger on pets")
+
+			slider:GetScript("OnValueChanged")(slider, PET_SIZE_MAX, true)
+
+			fw.eq(frameAuras[row.Part].PetSize, PET_SIZE_MAX, row.Part .. " takes the full height")
+			fw.eq(frameAuras[row.Part].Size, 35, row.Part .. " keeps its member size")
+		end
+	end)
+end)
+
 fw.describe("Frame Auras page - the font scale sliders", function()
 	fw.it("gives each aura row a slider of its own over the same range", function()
 		local addon = Load()
@@ -779,12 +807,14 @@ fw.describe("Frame Auras page - the icon padding sliders", function()
 			"one mark per frame has no gap to set")
 	end)
 
-	fw.it("lays its own row on thirds of the page and leaves the rest on halves", function()
+	fw.it("lays both slider rows on thirds of the page", function()
 		local addon = Load()
 
 		addon.Config:EnsureWindow()
 
 		local size = SliderOnTabWith(addon, addon.L["Mine"], SIZE_MAX)
+		local petSize = SliderOnTabWith(addon, addon.L["Mine"], PET_SIZE_MAX)
+		local maxIcons = SliderOnTabWith(addon, addon.L["Mine"], MAX_ICONS_MAX)
 		local perRow = SliderOnTabWith(addon, addon.L["Mine"], PER_ROW_MAX)
 		local padding = SliderOnTabWith(addon, addon.L["Mine"], PADDING_MAX)
 		local fontScale = SliderOnTabWith(addon, addon.L["Mine"], FONT_SCALE_MAX)
@@ -796,12 +826,17 @@ fw.describe("Frame Auras page - the icon padding sliders", function()
 
 		fw.eq(padding:GetWidth(), perRow:GetWidth(), "the three share one width")
 		fw.eq(fontScale:GetWidth(), perRow:GetWidth(), "the font scale included")
-		assert(perRow:GetWidth() < size:GetWidth(),
-			"which is narrower than the pair above them, got " .. perRow:GetWidth()
-			.. " against " .. size:GetWidth())
+		fw.eq(size:GetWidth(), perRow:GetWidth(), "and so does the row above")
+		fw.eq(petSize:GetWidth(), perRow:GetWidth(), "with the pet size")
+		fw.eq(maxIcons:GetWidth(), perRow:GetWidth(), "and the icon count")
 
 		local _, _, _, paddingX = padding:GetPoint(1)
 		local _, _, _, fontX = fontScale:GetPoint(1)
+		local _, _, _, petX = petSize:GetPoint(1)
+		local _, _, _, maxX = maxIcons:GetPoint(1)
+
+		fw.eq(petX, paddingX, "the pet size lines up with the padding")
+		fw.eq(maxX, fontX, "and the icon count with the font scale")
 
 		-- The widths above hold even with the columns laid on the old half-page pitch, which walks
 		-- the third one off the edge, so the step is what says the row was really re-gridded.

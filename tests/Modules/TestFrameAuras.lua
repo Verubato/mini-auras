@@ -6614,6 +6614,49 @@ fw.describe("Frame Auras - pet frames with the Pets switch on", function()
 		end)
 	end)
 
+	fw.it("sizes a pet's icons by the pet size, and follows the frame to a player and back", function()
+		local hooks = PartyHooks()
+		local screenWidth, screenHeight = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
+		local buffPet, debuffPet = options.Buffs.PetSize, options.Debuffs.PetSize
+		local frame = PetFrame(32)
+
+		---@param groupName string
+		---@param share number
+		---@param message string
+		local function Sized(groupName, share, message)
+			local height = GroupRowOn(frame, groupName)._groups[groupName].layout.elementHeight
+
+			assert(math.abs(height - 200 * share / 100) <= 1, message .. ", got " .. tostring(height))
+		end
+
+		_G.UIParent:SetSize(1920, 1080)
+		frame:SetSize(100, 200)
+
+		local ok, err = pcall(Guarded, 32, function()
+			options.Buffs.PetSize = 80
+			options.Debuffs.PetSize = 50
+			Draw()
+			Sized(PARTY_BUFF_GROUP, 80, "the pet's buffs take their pet size")
+			Sized(DEBUFF_GROUP, 50, "and its debuffs theirs")
+
+			frame.unit = "raid32"
+			hooks.OnSetUnit(frame)
+			Sized(PARTY_BUFF_GROUP, options.Buffs.Size, "a player on the same frame takes the plain size")
+
+			frame.unit = "raidpet32"
+			hooks.OnSetUnit(frame)
+			Sized(PARTY_BUFF_GROUP, 80, "and a pet coming back takes the pet size again")
+
+			options.Buffs.PetSize = nil
+			Draw()
+			Sized(PARTY_BUFF_GROUP, 60, "a profile without the key falls back to the shipped size")
+		end)
+
+		options.Buffs.PetSize, options.Debuffs.PetSize = buffPet, debuffPet
+		_G.UIParent:SetSize(screenWidth, screenHeight)
+		assert(ok, err)
+	end)
+
 	fw.it("reaches the party's own pet frames, and clears those too", function()
 		local frame = PetFrame(33)
 

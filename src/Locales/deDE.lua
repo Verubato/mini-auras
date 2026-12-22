@@ -525,6 +525,8 @@ L:RegisterLocale("deDE", function() return {
 	["Icon height in pixels for the auras you or your pet cast, and for every buff on yourself."] = "Symbolhöhe in Pixeln für die Auren, die du oder dein Begleiter wirken, und für jeden Stärkungszauber auf dir selbst.",
 	["Icon height in pixels for the auras other people cast."] = "Symbolhöhe in Pixeln für die Auren, die andere wirken.",
 	["Icon size"] = "Symbolgröße",
+	["Pet icon size"] = "Größe (Begleiter)",
+	["Icon height on pet frames, as a percentage of the pet frame's own height."] = "Symbolhöhe auf Begleiterrahmen als Prozentsatz der Höhe des Begleiterrahmens.",
 	["Icons per row"] = "Symbole pro Reihe",
 	["Lead size"] = "Größe vorn",
 	["Instances only"] = "Nur Instanzen",
