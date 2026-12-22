@@ -47,6 +47,9 @@ local ICON_SPACING = 3
 -- How far the purge highlight's bright edge reaches past an icon, as a share of the icon's size.
 local PURGE_GLOW_REACH = 0.12
 local ROW_GAP = 6
+-- The client never makes a container shorter than this, so the next row overlaps by as much.
+local EMPTY_ROW_HEIGHT = 1
+local LIVE_ROW_SPACER = ROW_GAP + EMPTY_ROW_HEIGHT
 -- Rows below the frame wrap downwards, and rows above it wrap upwards.
 local ROW_GROW = "RIGHT"
 local MIRRORED_ROW_GROW = "RIGHT_UP"
@@ -752,8 +755,8 @@ local function AnchorCastBar(host)
 	-- During a preview the live row is hidden and its height is whatever it was drawing before, so
 	-- following it would leave the bar over the preview.
 	local row = host.BuffsFirst and host.Debuffs or host.Buffs
-	-- A live row already ends in the gap.
-	local offsetY = CASTBAR_STOCK_Y + ROW_GAP / BarScale(bar)
+	-- A live row already ends in its spacer.
+	local offsetY = CASTBAR_STOCK_Y + LIVE_ROW_SPACER / BarScale(bar)
 
 	if testModeActive and host.TestDebuffs then
 		row = host.BuffsFirst and host.TestDebuffs or host.TestBuffs
@@ -924,7 +927,7 @@ local function Build(host)
 			FilterString = ALL_DEBUFF_FILTER,
 			MaxIcons = 1,
 			CandidateFilters = debuffFilters,
-			Spacer = ROW_GAP,
+			Spacer = LIVE_ROW_SPACER,
 		},
 	}, size, ICON_SPACING, MASQUE_GROUP, {
 		Style = BuildStyle(),
@@ -976,7 +979,7 @@ local function Build(host)
 			FilterString = ALL_BUFF_FILTER,
 			MaxIcons = 1,
 			CandidateFilters = buffFilters,
-			Spacer = ROW_GAP,
+			Spacer = LIVE_ROW_SPACER,
 		},
 	}, size, ICON_SPACING, MASQUE_GROUP, {
 		Style = BuildStyle(true),
@@ -1017,7 +1020,7 @@ local function Reorder(host)
 	end
 
 	host.BuffsFirst = buffsFirst
-	PinRows(host, host.Buffs.Frame, host.Debuffs.Frame, 0)
+	PinRows(host, host.Buffs.Frame, host.Debuffs.Frame, -EMPTY_ROW_HEIGHT)
 
 	if host.TestDebuffs then
 		PinRows(host, host.TestBuffs.Frame, host.TestDebuffs.Frame, ROW_GAP)
@@ -1107,7 +1110,7 @@ local function AnchorRows(host)
 		end
 	end
 
-	PinRows(host, buffs, debuffs, 0)
+	PinRows(host, buffs, debuffs, -EMPTY_ROW_HEIGHT)
 end
 
 ---@param container IconSlotContainer?

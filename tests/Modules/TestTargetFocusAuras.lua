@@ -508,7 +508,7 @@ end
 ---@param trailing table
 ---@param onTop boolean
 ---@param offsetY number
----@param gap number? What the pin itself leaves between them. Live rows carry their own.
+---@param gap number? What the pin itself leaves between them. Live rows overlap by an empty one's pixel.
 local function CheckPins(leading, trailing, onTop, offsetY, gap)
 	local pin = onTop and "BOTTOMLEFT" or "TOPLEFT"
 	local edge = onTop and "TOPLEFT" or "BOTTOMLEFT"
@@ -526,7 +526,7 @@ local function CheckPins(leading, trailing, onTop, offsetY, gap)
 	fw.eq(trailing:GetNumPoints(), 1)
 	fw.eq(point, pin)
 	fw.eq(relativePoint, edge)
-	fw.eq(y, (gap or 0) * (onTop and 1 or -1), "the gap between the two")
+	fw.eq(y, (gap or -1) * (onTop and 1 or -1), "the gap between the two")
 end
 
 -- This one has to come first, because a container is never destroyed, so once a later describe
@@ -1580,7 +1580,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 
 		assert(relativeTo == DebuffContainer(targetFrame), "the bar hangs off the outer row")
 		fw.eq(bar:GetNumPoints(), 1)
-		fw.eq(table.concat({ point, relativePoint, x, y }, " "), "TOPLEFT BOTTOMLEFT 22 -4")
+		fw.eq(table.concat({ point, relativePoint, x, y }, " "), "TOPLEFT BOTTOMLEFT 22 -3")
 	end
 
 	local function ClientMakesRoomForToT()
@@ -2368,23 +2368,23 @@ fw.describe("Target & Focus - the room an empty row takes", function()
 	---@param leads table
 	---@param trails table
 	local function CheckRoom(leading, trailing, leads, trails)
-		-- The leading row starts 9 pixels up over the frame's edge, and an empty row is 1 tall.
+		-- The leading row starts 9 pixels up over the frame's edge.
 		local top, bar = Depths(leading, trailing, { leads, trails })
 
 		fw.eq(top, -9 + 21 + 6, "both filled keeps the gap between them")
 		fw.eq(bar, top + 21 + 10, "and the bar ten under the last icons")
 
 		top, bar = Depths(leading, trailing, { trails })
-		fw.eq(top, -9 + 1, "an empty leading row leaves the other in its place")
+		fw.eq(top, -9, "an empty leading row leaves the other in its place")
 		fw.eq(bar, top + 21 + 10)
 
 		top, bar = Depths(leading, trailing, { leads })
 		fw.eq(top, -9 + 21 + 6)
-		fw.eq(bar, -9 + 21 + 10 + 1, "an empty outer row adds only its own pixel")
+		fw.eq(bar, -9 + 21 + 10, "an empty outer row adds nothing")
 
 		top, bar = Depths(leading, trailing, {})
-		fw.eq(top, -9 + 1)
-		fw.eq(bar, -9 + 2 + 4, "with neither the bar is back near the frame")
+		fw.eq(top, -9)
+		fw.eq(bar, -9 + 4, "with neither the bar is back near the frame")
 	end
 
 	it("leaves the gap only under a filled row, for both sides", function()
@@ -2404,7 +2404,7 @@ fw.describe("Target & Focus - the room an empty row takes", function()
 		targetFrame:ConfigureAuraContainer()
 
 		fw.eq((Depths(buffs, debuffs, { HELPFUL, HARMFUL })), -6 + 21 + 6)
-		fw.eq((Depths(buffs, debuffs, { HARMFUL })), -6 + 1)
+		fw.eq((Depths(buffs, debuffs, { HARMFUL })), -6)
 	end)
 
 	it("fills the spacer exactly when the row draws, whoever the unit is and whatever is hidden", function()
@@ -2636,7 +2636,7 @@ fw.describe("Target & Focus - which row sits nearest the frame", function()
 			assert(relativeTo == row, "the bar hangs off the outer row")
 			fw.eq(point, "TOPLEFT")
 			fw.eq(relativePoint, "BOTTOMLEFT")
-			fw.eq(y, -4, "the client's ten pixels, less the six the row ends in")
+			fw.eq(y, -3, "the client's ten pixels, less the seven the row ends in")
 		end
 
 		ClientHangsBarBelowAuras()
@@ -3136,7 +3136,7 @@ fw.describe("Target & Focus - the focus frame", function()
 		focusFrame.spellbar:SetScale(1.333)
 		module:Refresh()
 
-		CheckBarY(-10 + 6 / 1.333)
+		CheckBarY(-10 + 7 / 1.333)
 	end)
 
 	it("measures the drop beside target of target the same way", function()
@@ -3174,7 +3174,7 @@ fw.describe("Target & Focus - the focus frame", function()
 			for _, unusable in ipairs({ wow.markSecret({}), 0, false }) do
 				answer = unusable or nil
 				module:Refresh()
-				CheckBarY(-4)
+				CheckBarY(-3)
 			end
 		end)
 
