@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.48.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.49.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -755,7 +755,7 @@ the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Fr
 groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
 they had, and a row the player had off is never turned on.
 
-Pets is the last switch on that row, and is not in 5.48.0 or earlier. It is not a place, and it
+Pets is the last switch on that row, since 5.49.0. It is not a place, and it
 covers both the Buffs and Debuffs rows. The game's raid-style party and raid pet frames then get the
 same rows, filters, and spell list as the players. Their icons use **Pet icon size**, set on each
 row's own tab, because a pet frame is much shorter. A row still needs its own switch on. They never
@@ -779,7 +779,7 @@ value is kept per character, nothing is written until the character's own settin
 and while the switch is on the cvar is set back to 0 whenever something turns it on again.
 
 - Icon size 15-50 (percent of the frame's own height, default 35), pet icon size 15-100 (percent of
-  the pet frame's height, default 60, not in 5.48.0 or earlier), max icons 1-9 (default 6),
+  the pet frame's height, default 60, since 5.49.0), max icons 1-9 (default 6),
   icons per row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0).
 - **Filtered** (on) - show only the spells ticked on the Spells tab. Off shows every buff that gets
   past the other filters.
@@ -817,7 +817,7 @@ switches never narrow the lead group, so an undispellable boss or role debuff st
 shows.
 
 - Icon size 15-50 (percent of the frame's height, default 35), pet icon size 15-100 (percent of the
-  pet frame's height, default 60, not in 5.48.0 or earlier), max icons 1-9 (default 2),
+  pet frame's height, default 60, since 5.49.0), max icons 1-9 (default 2),
   icons per row 1-6 (default 3), icon padding 0-5 (default 1), font scale 0.5-2.0 (default 1.0), lead
   size 1.0-2.0 in steps of 0.05 (default 1.4).
 - **Dispellable by me** (on) and **Dispellable by raid** (off) - only the debuffs your own spec, or
@@ -901,7 +901,7 @@ sub-group is called "Frame Auras".
 
 ## Target & Focus
 
-Not in 5.48.0 or earlier.
+Since 5.49.0.
 
 Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. It
 draws on Blizzard's own two frames only, not on another addon's target or focus frame. Its

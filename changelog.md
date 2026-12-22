@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 5.49.0
 
-- Added a Target & Focus page, with your own buff and debuff icons on those frames, a glow on the buffs you can purge, its own list of buffs to filter by, and switches to hide the numbers on buffs and on debuffs.
-- Added a Pets switch to the Enable in row of Frame Auras, which puts the buff and debuff icons on party and raid pet frames too, at a size of their own.
+- Added a Target & Focus module that replaces the buffs and debuffs on Blizzard's target and focus frames. A big thanks to Avizura for all the help testing this.
+- Added a Pets switch to frame auras, which shows buffs and debuffs on party and raid pet frames, with their own icon size.
 - Added an "Add a spell" box to every class page of the frame auras spell list, so custom spells can sit under their class instead of Custom.
-- Personal aura textures can now be chosen by texture ID, typed into the box under the texture list.
-- Fixed countdown text rounding down, so a two hour buff you just got no longer reads 1h.
-- Party frame icons now refresh whenever ElvUI shows, hides, or reassigns a party or raid frame. This should help with icons missing in the first round of Solo Shuffle.
-- The download no longer includes the MiniCC settings bridge folder. Old MiniCC settings still import if the old MiniCC folder is in your AddOns folder. If it is gone, install 5.48.0 and log in once before this version, and accept the import if asked.
+- Personal aura textures can now be chosen by texture ID.
+- Fixed issue with icons not showing on ElvUI frames for the first round of shuffle.
+- Fixed countdown text rounding down, so a 2h buff no longer shows as 1h.
+- Removed the MiniCC settings bridge as it's no longer needed.
 
 ## 5.48.0
 
