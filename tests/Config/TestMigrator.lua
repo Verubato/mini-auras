@@ -1407,7 +1407,7 @@ fw.describe("Migrator - adopting the MiniCC saved variable", function()
 		local db = migrator:GetAndUpgradeDb()
 
 		-- Adoption is one-shot, so this flag is the only way a MiniCCDB that surfaces on a
-		-- later login (bridge disabled or out of date on the first one) can still be offered.
+		-- later login (MiniCC disabled or out of date on the first one) can still be offered.
 		assert(db.MissedLegacyImport == true, "the miss is recorded")
 	end)
 

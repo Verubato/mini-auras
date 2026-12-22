@@ -85,9 +85,8 @@ local function PruneRemovedSettingsFromProfiles(vars)
 end
 
 ---Seeds MiniAurasDB from the MiniCC-era saved variable the first time the renamed addon runs.
----MiniCCDB comes from the stub MiniCC folder, which the toc lists as an optional dependency so it
----loads first. The old table is copied, so rolling back to MiniCC leaves the old settings intact.
----Temporary, until the stub folder and MiniCCDB are dropped.
+---MiniCCDB only exists when an old MiniCC folder is still installed. The toc lists it as an
+---optional dependency so it loads first.
 local function AdoptLegacyDb()
 	if MiniAurasDB ~= nil or type(MiniCCDB) ~= "table" then
 		return

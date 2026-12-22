@@ -194,7 +194,7 @@ local function OnEvent(_, event, unit)
 		NotifyChanges()
 		-- After NotifyChanges, because both share one dialog frame and the conflict is the more
 		-- urgent of the two.
-		legacyAddon:WarnIfConflicting()
+		legacyAddon:WarnIfConflicting(db)
 		legacyAddon:OfferMissedImport(db)
 		addon:Refresh()
 	elseif event == "ZONE_CHANGED_NEW_AREA" then

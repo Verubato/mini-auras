@@ -1,6 +1,5 @@
--- The pre-rename addon and MiniAuras can only run together when the release zip was bypassed,
--- because installing it replaces MiniCC's toc with the settings bridge. Detection hangs entirely
--- on the bridge's X-MiniAuras-Bridge field, so these cover the three states a client can be in.
+-- A MiniCC folder is either the real old addon or the settings bridge older releases installed.
+-- Only the bridge's toc carries the X-MiniAuras-Bridge field.
 
 local fw = require("Framework")
 local moduleEnv = require("ModuleEnv")
@@ -46,7 +45,7 @@ fw.describe("LegacyAddon - spotting the pre-rename addon", function()
 		assert(legacyAddon:IsConflicting() == false)
 	end)
 
-	fw.it("stays quiet when the loaded MiniCC is our settings bridge", function()
+	fw.it("stays quiet when the loaded MiniCC is a leftover settings bridge", function()
 		SetMiniCC("bridge")
 
 		assert(legacyAddon:IsConflicting() == false)
@@ -65,7 +64,7 @@ fw.describe("LegacyAddon - warning the user", function()
 	fw.it("says nothing when there is no conflict", function()
 		SetMiniCC("bridge")
 
-		legacyAddon:WarnIfConflicting()
+		legacyAddon:WarnIfConflicting({})
 
 		assert(#dialogs == 0)
 		assert(#env.notifications == 0)
@@ -74,8 +73,8 @@ fw.describe("LegacyAddon - warning the user", function()
 	fw.it("warns once and not again for the rest of the session", function()
 		SetMiniCC("old")
 
-		legacyAddon:WarnIfConflicting()
-		legacyAddon:WarnIfConflicting()
+		legacyAddon:WarnIfConflicting({})
+		legacyAddon:WarnIfConflicting({})
 
 		assert(#dialogs == 1, "showed the dialog " .. #dialogs .. " times")
 		assert(dialogs[1].Text:find("MiniCC", 1, true), "the dialog names the folder to remove")
@@ -92,7 +91,7 @@ local function FreshLegacyAddon()
 end
 
 ---Stands the client up with or without an enabled (but never loaded) MiniCC folder, which is
----how an out-of-date bridge looks.
+---how an out-of-date addon looks.
 ---@param installed boolean
 local function SetInstalledNotLoaded(installed)
 	_G.C_AddOns.IsAddOnLoaded = function()
@@ -151,6 +150,7 @@ fw.describe("LegacyAddon - offering the import that first-time setup missed", fu
 		local popup = _G.StaticPopupDialogs["MINIAURAS_IMPORT_LEGACY"]
 
 		assert(popup, "the popup was registered")
+		assert(not popup.hideOnEscape, "a stray Escape must not answer for the player")
 		assert(#env.notifications == 0, "the popup replaces the chat warning")
 
 		-- Accepting replaces the live table with a copy and reloads, so the migrator runs on
@@ -168,6 +168,48 @@ fw.describe("LegacyAddon - offering the import that first-time setup missed", fu
 		popup.OnCancel()
 
 		assert(db.MissedLegacyImport == false, "no is permanent")
+	end)
+
+	fw.it("holds the conflict warning back until the import offer is answered", function()
+		SetMiniCC("old")
+		_G.MiniCCDB = { MillisecondsThreshold = 4.2 }
+
+		local db = { MissedLegacyImport = true }
+		local fresh = FreshLegacyAddon()
+		local before = #dialogs
+
+		fresh:WarnIfConflicting(db)
+		assert(#dialogs == before, "nothing claims the settings were copied yet")
+
+		assert(#env.notifications == 0, "in chat either")
+	end)
+
+	fw.it("never claims the settings were copied after a no", function()
+		SetMiniCC("old")
+		_G.MiniCCDB = { MillisecondsThreshold = 4.2 }
+
+		local db = { MissedLegacyImport = true }
+		local fresh = FreshLegacyAddon()
+		local before = #dialogs
+
+		fresh:OfferMissedImport(db)
+		_G.StaticPopupDialogs["MINIAURAS_IMPORT_LEGACY"].OnCancel()
+		fresh:WarnIfConflicting(db)
+
+		assert(#dialogs == before, "the dialog stays away")
+		assert(#env.notifications == 1, "and chat still says both addons are running")
+	end)
+
+	fw.it("stops looking once MiniCC loads with no settings", function()
+		SetMiniCC("bridge")
+
+		local db = { MissedLegacyImport = true }
+		FreshLegacyAddon():OfferMissedImport(db)
+		assert(db.MissedLegacyImport == false, "there was nothing to import")
+
+		SetInstalledNotLoaded(true)
+		FreshLegacyAddon():OfferMissedImport(db)
+		assert(#env.notifications == 0, "so a bridge that goes out of date says nothing")
 	end)
 
 	fw.it("explains an installed MiniCC that never loaded", function()

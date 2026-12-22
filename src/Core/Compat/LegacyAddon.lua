@@ -1,14 +1,13 @@
--- Installing the release zip replaces MiniCC's toc with our settings bridge, so the pre-rename
--- addon cannot load. Copying src/ out of the repo, or an addon manager that leaves the old folder
--- enabled, dodges that and ends up with two copies anchoring icons onto the same frames.
--- Temporary: goes away with the bridge folder once MiniCCDB is dropped.
+-- Someone coming back after a long break can still have the pre-rename MiniCC addon installed.
+-- It holds their old settings, and running it beside MiniAuras draws every icon twice.
 ---@type string, Addon
 local _, addon = ...
 local mini = addon.Framework
 local wowEx = addon.Utils.WoWEx
 local L = addon.L
 
--- Only the bridge toc carries this. A loaded MiniCC without it is the real old addon.
+-- Releases up to 5.48.0 installed a MiniCC folder that only loaded the old settings. Its toc
+-- carries this field, and the real old addon does not.
 local BRIDGE_FIELD = "X-MiniAuras-Bridge"
 
 local warned = false
@@ -18,7 +17,7 @@ local offered = false
 local M = {}
 addon.Core.LegacyAddon = M
 
----Whether the pre-rename addon is loaded rather than the settings bridge that replaced it.
+---Whether the pre-rename addon is loaded, rather than a leftover settings bridge.
 ---@return boolean
 function M:IsConflicting()
 	if not C_AddOns.IsAddOnLoaded("MiniCC") then
@@ -28,22 +27,32 @@ function M:IsConflicting()
 	return C_AddOns.GetAddOnMetadata("MiniCC", BRIDGE_FIELD) == nil
 end
 
----Warns once per session. The old settings have already been copied by the time this runs, so
----deleting the folder loses nothing.
-function M:WarnIfConflicting()
+---Warns once per session that the old addon is running too.
+---@param db Db
+function M:WarnIfConflicting(db)
 	if warned or not M:IsConflicting() then
 		return
 	end
 
+	-- The import offer comes first, because deleting the folder would lose the settings.
+	if db.MissedLegacyImport and type(MiniCCDB) == "table" then
+		return
+	end
+
 	warned = true
+
+	mini:NotifyWithPrefix(L["The old MiniCC addon is still running alongside MiniAuras. Delete the MiniCC folder from your AddOns folder, then reload."])
+
+	-- The dialog says the settings are already copied.
+	if db.DeclinedLegacyImport then
+		return
+	end
 
 	mini:ShowDialog({
 		Title = L["MiniAuras - Addon Conflict"],
 		Text = L["The old MiniCC addon is still installed and running alongside MiniAuras, so every icon is being drawn twice.\n\nYour MiniCC settings have already been copied across. Delete the MiniCC folder from your AddOns folder, then reload."],
 		Width = 460,
 	})
-
-	mini:NotifyWithPrefix(L["The old MiniCC addon is still running alongside MiniAuras. Delete the MiniCC folder from your AddOns folder, then reload."])
 end
 
 ---The recovery path for a MiniCC table that was absent on MiniAuras' very first login, where
@@ -69,19 +78,27 @@ function M:OfferMissedImport(db)
 			end,
 			OnCancel = function()
 				db.MissedLegacyImport = false
+				db.DeclinedLegacyImport = true
 			end,
 			timeout = 0,
 			whileDead = true,
-			hideOnEscape = true,
+			-- Escape would count as a No, and a No is final.
+			hideOnEscape = false,
 		}
 		StaticPopup_Show("MINIAURAS_IMPORT_LEGACY")
+		return
+	end
+
+	-- MiniCC loaded without a table, so there was never anything to import.
+	if C_AddOns.IsAddOnLoaded("MiniCC") then
+		db.MissedLegacyImport = false
 		return
 	end
 
 	-- A MiniCC folder is enabled but did not load, which in practice means it sits greyed out
 	-- as out of date, so the saved variable it carries never reached us. A user who disabled
 	-- it on purpose stays unbothered.
-	if wowEx:IsAddOnEnabled("MiniCC") and not C_AddOns.IsAddOnLoaded("MiniCC") then
+	if wowEx:IsAddOnEnabled("MiniCC") then
 		mini:NotifyWithPrefix(L["The MiniCC addon holding your old settings is installed but did not load. Enable it and 'Load out of date AddOns' on the AddOns list, then reload to import your settings."])
 	end
 end

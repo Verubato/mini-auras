@@ -24,22 +24,32 @@ MiniAuras. The old name survives in several places:
 - The CurseForge page is still at `curseforge.com/wow/addons/minicc`.
 - The public API global `MiniCCApi` is the same table as `MiniAurasApi`.
 - Old MiniCC settings (the `MiniCCDB` saved variable) are imported automatically the first
-  time MiniAuras runs. The release zip ships a small "MiniCC (settings bridge for MiniAuras)"
-  folder whose only job is to load the old settings file; it draws nothing.
+  time MiniAuras runs, as long as a MiniCC folder is still installed and loads. Releases up to
+  5.48.0 shipped a small "MiniCC (settings bridge for MiniAuras)" folder that loaded the old
+  settings file; later ones do not. A leftover bridge folder draws nothing and can be deleted.
 - Profile strings that start with `!MiniCC:2!` or `!MiniCC!` still import, and aura strings
   starting with `!MiniCCAuras:1!` still import into Personal Auras.
 
 **Conflict: everything drawn twice.** If the real old MiniCC addon (not the bridge) is still
 installed and enabled next to MiniAuras, both addons anchor icons onto the same frames and
 every icon appears twice. MiniAuras detects this and shows a dialog titled "MiniAuras - Addon
-Conflict". The fix: delete the MiniCC folder from the AddOns folder and reload. The old
-settings have already been copied, so nothing is lost.
+Conflict". The fix: delete the MiniCC folder from the AddOns folder and reload. The dialog only
+shows once the old settings have been copied, so nothing is lost. If an import is still on offer the
+warning waits for the answer, and after a No it is a chat message only.
 
 **Settings did not carry over.** If MiniAuras was first set up while the old MiniCC settings
-were not loaded (bridge disabled or greyed out as out of date), it runs on defaults but
-remembers this. If the old table appears on a later login it offers a one-time import dialog.
+were not loaded (MiniCC disabled or greyed out as out of date), it runs on defaults but
+remembers this. If the old table appears on a later login it offers an import dialog. The
+answer is final, and the dialog comes back each login until Yes or No is clicked.
 If the MiniCC folder is installed but never loads, MiniAuras prints a chat message telling the
 user to enable it and tick "Load out of date AddOns", then reload, so the settings can import.
+
+After 5.48.0, someone with no MiniCC folder left gets no import and no message, because the game
+only reads the old settings file for an installed addon. An addon manager can remove the old folder
+while updating. The fix: check that `MiniCC.lua` is still in `WTF\Account\<account>\SavedVariables`,
+install 5.48.0 from the CurseForge files list, which brings the bridge back, log in, accept the
+import if it is offered, log out, then update. This replaces the current MiniAuras settings, and
+going back to 5.48.0 drops any settings that are newer than it.
 
 ## Opening the settings
 
@@ -1557,8 +1567,8 @@ Global `MiniAurasApi.v1`, also reachable as `MiniCCApi.v1` (same table):
 **"The addon does not appear in my list" (macOS and Linux).** Zips up to and including 5.21.0
 were built with the folder separators the Windows tools write, which Windows unzippers read
 correctly but macOS and Linux ones do not. Extracting one there gives a single folder holding
-about 1300 files with names like `MiniAuras\Core\Config.lua` instead of the `MiniAuras` and
-`MiniCC` folders. Fixed in 5.21.1. The fix: delete whatever the bad extract left in AddOns,
+about 1300 files with names like `MiniAuras\Core\Config.lua` instead of separate addon
+folders. Fixed in 5.21.1. The fix: delete whatever the bad extract left in AddOns,
 then download 5.21.1 or later. Which extractors trip on it varies, so a user who saw it once
 should not assume a different tool will help; the new zip is the reliable answer.
 
@@ -1587,7 +1597,7 @@ window layout"; anything not on it is not part of the addon. Cooldown tracking, 
 and enemy, cannot exist on 12.1, because it worked by reading ally and enemy aura data.
 
 **"Icons are drawn twice."** Either the old MiniCC addon is still installed alongside
-MiniAuras (delete the MiniCC folder from AddOns and reload; settings are already copied), or
+MiniAuras (delete the MiniCC folder from AddOns and reload), or
 another addon draws the same auras. For doubled nameplate auras, make sure Configure
 Blizzard Nameplates (Misc) is on, or disable the other addon's aura display. On party and raid
 frames, a defensive or important buff showing twice is the Frame Auras **Important** or

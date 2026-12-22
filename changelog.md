@@ -8,6 +8,7 @@
 - Personal aura textures can now be chosen by texture ID, typed into the box under the texture list.
 - Fixed countdown text rounding down, so a two hour buff you just got no longer reads 1h.
 - Party frame icons now refresh whenever ElvUI shows, hides, or reassigns a party or raid frame. This should help with icons missing in the first round of Solo Shuffle.
+- The download no longer includes the MiniCC settings bridge folder. Old MiniCC settings still import if the old MiniCC folder is in your AddOns folder. If it is gone, install 5.48.0 and log in once before this version, and accept the import if asked.
 
 ## 5.48.0
 

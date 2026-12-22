@@ -47,9 +47,11 @@ local dbDefaults = {
 	-- Not a profile payload key. A cvar belongs to the client, so a profile that never enabled a
 	-- side must not be able to answer for what the client had.
 	FrameAuraCVars = {},
-	-- Temporary. True when first-time setup ran without MiniCCDB, so a legacy table appearing on
+	-- True when first-time setup ran without MiniCCDB, so a legacy table appearing on
 	-- a later login can still be offered for import.
 	MissedLegacyImport = false,
+	-- True when the player said no to that import.
+	DeclinedLegacyImport = false,
 	Modules = {
 		---@class CrowdControlModuleOptions
 		CrowdControl = {
