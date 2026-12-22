@@ -999,7 +999,7 @@ end
 ---@param enabled boolean
 function M:SetGrowDown(enabled)
 	enabled = enabled and true or false
-	local newGrowUp = enabled and false or self.GrowUp
+	local newGrowUp = not enabled and self.GrowUp or false
 	if self.GrowDown == enabled and self.GrowUp == newGrowUp then
 		return
 	end
@@ -1014,7 +1014,7 @@ end
 ---@param enabled boolean
 function M:SetGrowUp(enabled)
 	enabled = enabled and true or false
-	local newGrowDown = enabled and false or self.GrowDown
+	local newGrowDown = not enabled and self.GrowDown or false
 	if self.GrowUp == enabled and self.GrowDown == newGrowDown then
 		return
 	end

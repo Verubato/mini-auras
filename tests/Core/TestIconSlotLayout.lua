@@ -269,6 +269,23 @@ fw.describe("IconSlotContainer - the wrapping grid", function()
 		assert(OffsetsIn(container)[3] ~= before[3], "and the row moved along with it")
 	end)
 
+	fw.it("turns one direction off as the other is turned on", function()
+		local container = NewGrid(5, 3, false)
+
+		container:SetGrowDown(true)
+		assert(container.GrowDown == true and container.GrowUp == false, "down takes over from up")
+
+		container:SetGrowUp(true)
+		assert(container.GrowUp == true and container.GrowDown == false, "and up from down")
+
+		container:SetGrowDown(false)
+		assert(container.GrowUp == true, "while switching the idle one off leaves the other alone")
+
+		container:SetGrowDown(true)
+		container:SetGrowUp(false)
+		assert(container.GrowDown == true, "either way round")
+	end)
+
 	fw.it("refuses a lead scale that would draw the head of the row smaller", function()
 		local container = NewGrid(5, 3, false)
 		local before = OffsetsIn(container)
