@@ -296,6 +296,9 @@ pull ends.
   Each of the three bands has its own swatch under **Countdown Colours** (Misc, since 5.11.0),
   defaulting to red in the last five seconds, yellow under a minute, and white above. A
   personal aura group with **Colour text** on ignores this and keeps its own text colour.
+- **Rounding**: minutes and hours round up, so a two hour buff that just landed reads 2h. Text
+  switches from hours to minutes at 90 minutes, and from minutes to seconds at 90 seconds. 5.48.0
+  and earlier rounded down, so the same buff read 1h.
 - **Milliseconds**: displays with a "Milliseconds" checkbox (CC, Pet CC via CC path,
   nameplate bars, Personal Auras) show decimal seconds once the remaining time drops below the
   **Milliseconds Threshold** (Misc, 1-6 s, default 5).
@@ -322,7 +325,8 @@ pull ends.
   art with its border. The crop is applied as an icon's frame is built and the frames are
   pooled, so the option prompts for a UI reload; icons already on screen keep the old crop
   until then. It does not touch portrait icons, whose inset is there to fit the portrait's
-  shape, or icons skinned by Masque, where the skin owns the crop.
+  shape, the Target & Focus icons, which always show the stock border, or icons skinned by Masque,
+  where the skin owns the crop.
 
 ---
 
@@ -739,8 +743,9 @@ the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Fr
 groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
 they had, and a row the player had off is never turned on.
 
-Pets is the last switch on that row. It is not a place, and it covers both the Buffs and Debuffs rows. The game's raid-style
-party and raid pet frames then get the same rows, filters, sizes, and spell list as the players.
+Pets is the last switch on that row, and is not in 5.48.0 or earlier. It is not a place, and it
+covers both the Buffs and Debuffs rows. The game's raid-style party and raid pet frames then get the
+same rows, filters, sizes, and spell list as the players. A row still needs its own switch on.
 They never get a kick icon or a Missing Buff icon. The player's own pet frame beside the player
 frame, and the pets on the standard party frames, are not covered. The game draws no auras of its
 own on raid-style pet frames, so with the switch off they stay empty.
@@ -879,7 +884,10 @@ sub-group is called "Frame Auras".
 
 ## Target & Focus
 
-Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. Its
+Not in 5.48.0 or earlier.
+
+Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. It
+draws on Blizzard's own two frames only, not on another addon's target or focus frame. Its
 icons are square and keep the silver border in the spell art, like Blizzard's, whatever **Zoom
 Icons** is set to. Every debuff is ringed in the game's colour for its dispel type, and one with no
 type, such as Weakened Soul, in red. There is no switch for the ring, and buffs have none.
@@ -888,11 +896,12 @@ On an enemy the debuffs come first, nearest the frame, and the buffs after them.
 the buffs come first. This is the order Blizzard's own frames use, and it follows the unit as you
 switch target or a duel starts. A small gap separates the two rows. When the first row is empty the
 second moves up to take its place, with no gap. While the purge glow is on and you know a dispel, an
-enemy's buffs sit further apart, so two glowing icons do not run together. In each row the auras cast by you, your pet, or your
-vehicle come first at **My aura size**, and everyone else's follow at **Other aura size**. When the
-unit is you, all of its buffs use **My aura size**. Its debuffs still use both sizes. While a unit
-is too far away for the game to say who cast its auras, such as a party member in another zone, both
-rows use My aura size alone.
+enemy's buffs sit further apart, so two glowing icons do not run together.
+
+In each row the auras cast by you, your pet, or your vehicle come first at **My aura size**, and
+everyone else's follow at **Other aura size**. When the unit is you, all of its buffs use **My aura
+size**. Its debuffs still use both sizes. While a unit is too far away for the game to say who cast
+its auras, such as a party member in another zone, both rows use My aura size alone.
 
 The cast bar moves below these rows. If another addon has anchored it to something other than the
 target or focus frame, it stays where it is. If another addon only shifts the bar, the shift is
@@ -907,7 +916,9 @@ tooltip for a buff the filters hide.
 
 Two sub-tabs: Settings and Spells. Every control below is on Settings. Spells holds the buff list
 that **Filtered** uses, laid out by class with a Custom section for spells you add. It is separate
-from the list under Frame Auras, so a change to one never affects the other.
+from the list under Frame Auras, so a change to one never affects the other. Both start from the same
+curated buffs. A profile from before the two were split starts with a copy of its Frame Auras list,
+made once at the first login after updating.
 
 - **Enable in** - World, Arena, Battlegrounds, Dungeons, and Raids, **all off** by default. It is
   its own module, so it works with every Frame Auras part switched off. Test mode previews the rows
@@ -921,7 +932,8 @@ from the list under Frame Auras, so a change to one never affects the other.
 - **Font Scale** 0.5-2.0 (default 1.0).
 - **Filtered** (off) - on a friendly unit, show only the buffs ticked on the Spells sub-tab.
   An enemy shows all of its buffs.
-- **Only short buffs** (off) - hides buffs that run longer than two minutes.
+- **Only short buffs** (off) - hides buffs that run longer than two minutes, and any that never
+  expire. It applies to enemies too.
 - **My buffs** (off) - on a friendly target, only the buffs you cast yourself.
 - **My debuffs** (off) - on an enemy target, only the debuffs you applied yourself.
 - **Show buff numbers** (on) and **Show debuff numbers** (on) - the countdown text on each. The
@@ -930,7 +942,9 @@ from the list under Frame Auras, so a change to one never affects the other.
   gold highlight. The **Glow Type** in Misc does not change it. It goes by the dispel spells your
   character or pet knows (such as Dispel Magic, Purge, Spellsteal, Devour Magic, Soothe, or
   Tranquilizing Shot) and the buff's dispel type, not by the game's own stealable check. A friendly
-  unit's buffs never glow.
+  unit's buffs never glow. On WoW Forever the spells are Dispel Magic (priest), Purge (shaman),
+  Devour Magic (a warlock's Felhunter), and Tranquilizing Shot (hunter, enrages only), so no other
+  class sees a glow there.
 - **Custom glow colour** (off) - tints that highlight with **Glow colour** (light blue, 0.35/0.7/1)
   in place of the gold. The colour swatch only shows while this is on. A colour picked before this
   switch existed is kept but not used until it is turned on.
@@ -1491,6 +1505,10 @@ the Nameplates options Scale with Nameplate and Anchor to Health Bar.
 **FrameSort**: listed as an optional dependency; MiniAuras rebuilds its frame-attached
 displays when frames are re-sorted.
 
+**ElvUI party and raid frames**: icons refresh whenever ElvUI shows, hides, or reassigns one of its
+group frames. 5.48.0 and earlier could miss that, which may be why icons were sometimes missing in
+the first round of Solo Shuffle.
+
 **WoW Forever (Classic 1.60)**: supported from 5.41.0. The client runs the 12.1 interface, so
 every rule above about secret aura data applies there too. Spells and classes the client does not
 have are left out of the config spell lists, the Party Trinkets and Enemy Kicks pages and the
@@ -1666,8 +1684,29 @@ party and raid frames only: a player on the standard party frames sees no change
 neither row draws at all while DandersFrames has replaced the compact frames. The missing buff mark
 is the one part that also reaches the standard party frames.
 
+**"Frame Auras shows nothing on pets."** Turn on **Pets** in the Enable in row, and make sure the
+Buffs or Debuffs row itself is on. It covers the raid-style party and raid pet frames only, not the
+pets on the standard party frames or the player's own pet frame. The Buffs row's **Filtered** and
+**Mine** also apply to pets, so by default only your own tracked heal-over-times and shields show.
+
 **"Target & Focus does nothing."** It ships switched off everywhere, so tick the places under
-**Enable in** on its page.
+**Enable in** on its page. It draws on Blizzard's target and focus frames only, so it cannot show on
+the ones a unit frame addon puts in their place.
+
+**"The purge glow never shows."** It lights only enemy buffs that the character, or their pet, has a
+spell to remove, so a class with no such spell never sees it. Two players looking at the same target
+can see different glows for that reason. Check that **Purge glow** is on, and see its entry under
+Target & Focus for the spells that count.
+
+**"Buffs are missing from my target."** On a friendly target, check **Filtered**, **Only short
+buffs**, and **My buffs** on the Target & Focus page, which each hide some. Only short buffs hides
+long and permanent ones, on enemies too. Filtered never hides anything on an enemy.
+
+**"I changed the Frame Auras spell list and the target frame did not follow."** The two lists are
+separate. Edit the target and focus one in Target & Focus > Spells.
+
+**"The buffs and debuffs swap places when I change target."** Expected. Enemies show debuffs first
+and friendly units show buffs first, as on Blizzard's own frames. There is no setting for it.
 
 **"Blizzard's own buffs are still there" / "they came back on their own."** Switching a row on sets
 the matching cvar (`raidFramesDisplayBuffs`, `raidFramesDisplayDebuffs`) to 0, and switching it off
