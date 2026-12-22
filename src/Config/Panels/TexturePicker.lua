@@ -9,7 +9,7 @@ local artTextures = addon.Core.ArtTextures
 -- first, then the game's proc art. The grid is virtual like the icon one.
 --
 -- The path field below the grid is the way out of the list: anything the client has, including a
--- file another addon ships, works by typing where it lives.
+-- file another addon ships, works by typing where it lives or its file id.
 
 local COLUMNS = 5
 local VISIBLE_ROWS = 4
@@ -116,6 +116,8 @@ end
 ---@param asset string|number
 local function Choose(asset)
 	selected = asset
+	-- Hiding the window commits whatever a focused path box holds, so it has to hold this choice.
+	window.PathBox.EditBox:MiniRefresh()
 
 	if onSelect then
 		onSelect(asset)
@@ -298,17 +300,16 @@ local function GetOrCreateWindow()
 		scrollBar:SetValue(topRow - delta * 3)
 	end)
 
-	-- Typing a path is how anything the list does not carry gets used, so the field takes the
-	-- choice on its own: what is in it when it is committed is the answer.
+	-- Whatever the box holds when it is committed becomes the choice.
 	local pathBox = mini:EditBox({
 		Parent = win,
-		LabelText = L["Texture path"],
+		LabelText = L["Texture path or ID"],
 		Width = BOX_WIDTH,
 		GetValue = function()
-			return type(selected) == "string" and selected or ""
+			return selected or ""
 		end,
 		SetValue = function(value)
-			Choose(tostring(value or ""))
+			Choose(artTextures:ParseAsset(tostring(value or "")))
 		end,
 	})
 	pathBox.Label:SetPoint("TOPLEFT", grid, "BOTTOMLEFT", 6, -14)
@@ -346,7 +347,7 @@ local function GetOrCreateWindow()
 end
 
 ---Opens the browser. The callback is handed the chosen art (a file id for the client's, a path
----for the addon's own), the path that was typed, or an empty string when the user resets it.
+---for the addon's own), the path or file id that was typed, or an empty string when the user resets it.
 ---@param current (string|number)? The art to highlight on open.
 ---@param callback fun(asset: string|number)
 function M:Open(current, callback)

@@ -21,6 +21,8 @@ local FULL_RECT = { 0, 1, 0, 1 }
 -- an empty space nobody can position. Maelstrom Weapon, by file id, named rather than "the first
 -- one in the list" so re-ordering the list cannot change it.
 local DEFAULT_ASSET = 450927
+-- The client raises an error for a file id that does not fit in 32 bits.
+local MAX_FILE_ID = 2147483647
 
 ---@type ArtTextureEntry[]?
 local entries
@@ -188,6 +190,20 @@ function M:DefaultAsset()
 	return DEFAULT_ASSET
 end
 
+---What typed text names: a file id when it is all digits, otherwise the text as it stands.
+---SetTexture will not take a file id's digits as a string.
+---@param text string
+---@return string|number
+function M:ParseAsset(text)
+	local fileId = tonumber(text:match("^%s*(%d+)%s*$"))
+
+	if fileId and fileId > 0 and fileId <= MAX_FILE_ID then
+		return fileId
+	end
+
+	return text
+end
+
 ---The entries whose label carries every word of the query, in list order. A word at a time
 ---rather than the whole string, so "blue rune" finds "Aura Rune Blue".
 ---Hands back its own shared table, refilled per call.
@@ -345,6 +361,7 @@ end
 ---@field Label fun(self: table, asset: string|number?): string
 ---@field GetEntries fun(self: table): ArtTextureEntry[]
 ---@field DefaultAsset fun(self: table): string|number
+---@field ParseAsset fun(self: table, text: string): string|number
 ---@field Filter fun(self: table, query: string?): ArtTextureEntry[]
 ---@field Coords fun(self: table, rotation: number?, mirror: boolean?): number[]
 ---@field SetAsset fun(self: table, texture: table, asset: string|number?): boolean

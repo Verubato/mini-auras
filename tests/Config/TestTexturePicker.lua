@@ -42,6 +42,69 @@ local function AssertEdgeSitsOutside(edge)
 	end
 end
 
+---Opens the picker on some art and hands back its path box and a record of what was chosen.
+---@param current string|number
+---@return table pathBox
+---@return table chosen { Asset }
+---@return table addon
+local function OpenOn(current)
+	local addon = Load()
+	local chosen = {}
+
+	addon.Config.TexturePicker:Open(current, function(asset)
+		chosen.Asset = asset
+	end)
+
+	return _G.MiniAurasTexturePicker.PathBox.EditBox, chosen, addon
+end
+
+---@param box table
+---@param text string
+local function TypeAndCommit(box, text)
+	box:SetText(text)
+	box:GetScript("OnEditFocusLost")(box)
+end
+
+fw.describe("Texture picker - typing a texture", function()
+	fw.it("hands over a typed id as a number, which is what the client draws", function()
+		local box, chosen = OpenOn("")
+
+		TypeAndCommit(box, " 136116 ")
+
+		fw.eq(chosen.Asset, 136116, "a number, without the spaces around it")
+	end)
+
+	fw.it("still hands over a path as typed", function()
+		local box, chosen = OpenOn("")
+
+		TypeAndCommit(box, "Interface\\Icons\\Spell_Nature_Regeneration")
+
+		fw.eq(chosen.Asset, "Interface\\Icons\\Spell_Nature_Regeneration")
+	end)
+
+	fw.it("shows the id in use, so leaving the box alone keeps the art", function()
+		local box, chosen = OpenOn(136116)
+
+		fw.eq(box:GetText(), "136116", "the box shows the current id")
+
+		box:GetScript("OnEditFocusLost")(box)
+
+		fw.eq(chosen.Asset, 136116, "clicking in and out changes nothing")
+	end)
+
+	fw.it("keeps a swatch picked while the box still had focus", function()
+		local box, chosen, addon = OpenOn("")
+		local asset = addon.Core.ArtTextures:Filter("")[1].Asset
+		local swatch = ButtonFor(asset)
+
+		swatch:GetScript("OnClick")(swatch)
+		-- The client drops focus when the window hides, which commits the box again.
+		box:GetScript("OnEditFocusLost")(box)
+
+		fw.eq(chosen.Asset, asset, "the box does not put the old art back")
+	end)
+end)
+
 fw.describe("Texture picker - the selected swatch", function()
 	fw.it("outlines the swatch in a border rather than covering its art", function()
 		local addon = Load()

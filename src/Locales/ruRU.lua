@@ -482,7 +482,7 @@ L:RegisterLocale("ruRU", function() return {
 	["Raid Frames"] = "Рамки рейда",
 	["Texture"] = "Текстура",
 	["Choose a Texture"] = "Выбрать текстуру",
-	["Texture path"] = "Путь к текстуре",
+	["Texture path or ID"] = "Путь к текстуре или ID",
 	["Texture Width"] = "Ширина текстуры",
 	["Width of the texture."] = "Ширина текстуры.",
 	["Texture Height"] = "Высота текстуры",

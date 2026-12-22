@@ -213,3 +213,16 @@ fw.describe("ArtTextures - painting", function()
 		end
 	end)
 end)
+
+fw.describe("ArtTextures - reading typed text", function()
+	fw.it("reads digits as a file id", function()
+		assert(artTextures:ParseAsset("136116") == 136116)
+		assert(artTextures:ParseAsset(" 136116 ") == 136116, "spaces around it are dropped")
+	end)
+
+	fw.it("leaves everything else as typed", function()
+		for _, text in ipairs({ "", "0", "0x10", "1e5", "-5", "12.5", "99999999999", "loottoast-glow", "Interface\\Icons\\1" }) do
+			assert(artTextures:ParseAsset(text) == text, text .. " is not a file id")
+		end
+	end)
+end)

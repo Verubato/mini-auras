@@ -4167,6 +4167,12 @@ fw.describe("PersonalAuras - textures", function()
 		assert(Budget(ContainerFor("player"), "helpful") == 1, "and it starts once art is picked")
 	end)
 
+	fw.it("reads a file id saved as text as the number it is", function()
+		local group = groups:Normalise({ Icons = { Display = "TEXTURE" }, Texture = { Asset = "136116" } })
+
+		assert(group.Texture.Asset == 136116, "digits typed into an older version draw now")
+	end)
+
 	fw.it("normalises the texture settings a group did not set", function()
 		local group = groups:Normalise({ Icons = { Display = "TEXTURE" } })
 

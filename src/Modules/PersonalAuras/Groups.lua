@@ -304,7 +304,7 @@ local function ArtAsset(stored)
 	end
 
 	if type(stored) == "string" then
-		return stored
+		return artTextures:ParseAsset(stored)
 	end
 
 	return artTextures:DefaultAsset()
@@ -512,8 +512,7 @@ function M:Normalise(group)
 	-- path is a group still being built, so nothing is drawn and Supports says so.
 	local texture = group.Texture or {}
 	group.Texture = texture
-	-- A file id from the browser, a path for something typed by hand, or empty for neither. A file
-	-- id stays a number, because SetTexture will not take the digits as a string.
+	-- A file id from the browser, a path for something typed by hand, or empty for neither.
 	texture.Asset = ArtAsset(texture.Asset)
 	texture.Width = Clamped(texture.Width, DEFAULT_TEXTURE_SIZE, MIN_TEXTURE_SIZE, MAX_TEXTURE_SIZE)
 	texture.Height = Clamped(texture.Height, DEFAULT_TEXTURE_SIZE, MIN_TEXTURE_SIZE, MAX_TEXTURE_SIZE)

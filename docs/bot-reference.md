@@ -585,11 +585,13 @@ Texture controls, on the Appearance tab:
 **Texture browser** ("Choose a Texture"): a grid of the game's proc overlay art (Backlash, Brain
 Freeze, Maelstrom Weapon, Rime and so on, 21 pieces), each drawn over black because that is what
 the art was made for, with a **Search** box narrowing the list as it is typed and a count at the
-bottom. The list is deliberately short, and the **Texture path** box below the grid is the way out
-of it: typing any texture path the client has, or an atlas name, uses that instead, including a
-file another addon ships. **Reset** clears the art, and a texture group with no art draws nothing
-(it counts as still being built, like a spell list with nothing in it). A build that never shipped
-one of the listed files drops it from the browser rather than offering an empty square.
+bottom. The list is deliberately short, and the **Texture path or ID** box below the grid is the
+way out of it: typing any texture path the client has, an atlas name, or a texture's file ID uses
+that instead, including a file another addon ships. The box shows the ID or path of the current art.
+In 5.48.0 or earlier the box is called **Texture path**, and typing an ID draws nothing. **Reset**
+clears the art, and a texture group with no art draws nothing (it counts as still being built, like
+a spell list with nothing in it). A build that never shipped one of the listed files drops it from
+the browser rather than offering an empty square.
 
 **Pandemic** highlights an aura during its refresh window (where re-casting adds the
 remaining time on top). The game decides the window per spell, and only your own re-castable

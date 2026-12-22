@@ -482,7 +482,7 @@ L:RegisterLocale("deDE", function() return {
 	["Raid Frames"] = "Schlachtzugsfenster",
 	["Texture"] = "Textur",
 	["Choose a Texture"] = "Textur wählen",
-	["Texture path"] = "Texturpfad",
+	["Texture path or ID"] = "Texturpfad oder ID",
 	["Texture Width"] = "Texturbreite",
 	["Width of the texture."] = "Breite der Textur.",
 	["Texture Height"] = "Texturhöhe",

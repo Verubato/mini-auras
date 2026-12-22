@@ -483,7 +483,7 @@ L:SetDefaultStrings({
 	["Raid Frames"] = "Raid Frames",
 	["Texture"] = "Texture",
 	["Choose a Texture"] = "Choose a Texture",
-	["Texture path"] = "Texture path",
+	["Texture path or ID"] = "Texture path or ID",
 	["Texture Width"] = "Texture Width",
 	["Width of the texture."] = "Width of the texture.",
 	["Texture Height"] = "Texture Height",

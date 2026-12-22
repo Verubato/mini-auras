@@ -482,7 +482,7 @@ L:RegisterLocale("zhCN", function() return {
 	["Raid Frames"] = "团队框体",
 	["Texture"] = "材质",
 	["Choose a Texture"] = "选择材质",
-	["Texture path"] = "材质路径",
+	["Texture path or ID"] = "材质路径或 ID",
 	["Texture Width"] = "材质宽度",
 	["Width of the texture."] = "材质的宽度。",
 	["Texture Height"] = "材质高度",

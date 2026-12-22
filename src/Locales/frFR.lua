@@ -480,7 +480,7 @@ L:RegisterLocale("frFR", function() return {
 	["Raid Frames"] = "Cadres de raid",
 	["Texture"] = "Texture",
 	["Choose a Texture"] = "Choisir une texture",
-	["Texture path"] = "Chemin de la texture",
+	["Texture path or ID"] = "Chemin ou ID de la texture",
 	["Texture Width"] = "Largeur de texture",
 	["Width of the texture."] = "Largeur de la texture.",
 	["Texture Height"] = "Hauteur de texture",

@@ -480,7 +480,7 @@ L:RegisterLocale("ptBR", function() return {
 	["Raid Frames"] = "Quadros de raide",
 	["Texture"] = "Textura",
 	["Choose a Texture"] = "Escolher uma textura",
-	["Texture path"] = "Caminho da textura",
+	["Texture path or ID"] = "Caminho ou ID da textura",
 	["Texture Width"] = "Largura da textura",
 	["Width of the texture."] = "Largura da textura.",
 	["Texture Height"] = "Altura da textura",

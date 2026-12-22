@@ -482,7 +482,7 @@ L:RegisterLocale("esES", function() return {
 	["Raid Frames"] = "Marcos de banda",
 	["Texture"] = "Textura",
 	["Choose a Texture"] = "Elegir una textura",
-	["Texture path"] = "Ruta de textura",
+	["Texture path or ID"] = "Ruta o ID de textura",
 	["Texture Width"] = "Ancho de textura",
 	["Width of the texture."] = "Ancho de la textura.",
 	["Texture Height"] = "Alto de textura",

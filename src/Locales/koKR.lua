@@ -482,7 +482,7 @@ L:RegisterLocale("koKR", function() return {
 	["Raid Frames"] = "공격대 프레임",
 	["Texture"] = "텍스처",
 	["Choose a Texture"] = "텍스처 선택",
-	["Texture path"] = "텍스처 경로",
+	["Texture path or ID"] = "텍스처 경로 또는 ID",
 	["Texture Width"] = "텍스처 너비",
 	["Width of the texture."] = "텍스처의 너비입니다.",
 	["Texture Height"] = "텍스처 높이",

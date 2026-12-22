@@ -480,7 +480,7 @@ L:RegisterLocale("itIT", function() return {
 	["Raid Frames"] = "Riquadri incursione",
 	["Texture"] = "Texture",
 	["Choose a Texture"] = "Scegli una texture",
-	["Texture path"] = "Percorso texture",
+	["Texture path or ID"] = "Percorso o ID texture",
 	["Texture Width"] = "Larghezza texture",
 	["Width of the texture."] = "Larghezza della texture.",
 	["Texture Height"] = "Altezza texture",

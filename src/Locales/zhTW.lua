@@ -482,7 +482,7 @@ L:RegisterLocale("zhTW", function() return {
 	["Raid Frames"] = "團隊框架",
 	["Texture"] = "材質",
 	["Choose a Texture"] = "選擇材質",
-	["Texture path"] = "材質路徑",
+	["Texture path or ID"] = "材質路徑或 ID",
 	["Texture Width"] = "材質寬度",
 	["Width of the texture."] = "材質的寬度。",
 	["Texture Height"] = "材質高度",
