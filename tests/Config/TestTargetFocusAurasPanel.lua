@@ -83,6 +83,28 @@ fw.describe("Target & Focus page", function()
 		assert(options.Buffs.EnableNumbers == false, "and the switch turns it off")
 	end)
 
+	fw.it("keeps the debuff switch working after a switch to a profile saved without it", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local switch = ControlOn(addon, "TargetFocusAuras", addon.L["Show debuff numbers"])
+		local profiles = addon.Core.ProfileManager
+		local vars = addon.Framework:GetSavedVars()
+
+		fw.not_nil(switch, "the switch is on the page")
+		profiles:CreateProfile("Old", nil)
+		vars.Profiles.Old.Modules.TargetFocusAuras.ShowDebuffNumbers = nil
+		profiles:SwitchProfile("Old")
+
+		local options = vars.Modules.TargetFocusAuras
+
+		fw.eq(options.ShowDebuffNumbers, true, "it ships on")
+		Click(switch)
+		fw.eq(options.ShowDebuffNumbers, false, "and the switch turns it off")
+		fw.eq(options.Buffs.EnableNumbers, true, "without touching the buffs")
+	end)
+
 	fw.it("hides none of the game's own auras until a filter is ticked", function()
 		local addon = Load()
 		local options = addon.Framework:GetSavedVars().Modules.TargetFocusAuras

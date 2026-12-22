@@ -99,6 +99,24 @@ targetFrame.threatNumericIndicator = {
 targetFrame.spellbar = _G.CreateFrame("Frame", nil, targetFrame)
 
 targetFrame.totFrame = _G.CreateFrame("Button", nil, targetFrame)
+
+-- The shared mock changes the flag without running these scripts.
+for method, script in pairs({ Show = "OnShow", Hide = "OnHide" }) do
+	local real = targetFrame.totFrame[method]
+
+	targetFrame.totFrame[method] = function(self)
+		local was = self:IsShown()
+
+		real(self)
+
+		local handler = self:GetScript(script)
+
+		if handler and self:IsShown() ~= was then
+			handler(self)
+		end
+	end
+end
+
 -- Edit Mode moves and scales the frame through these, which never reach the plain ones.
 targetFrame.SetPointBase = function() end
 targetFrame.SetScaleBase = function() end
@@ -972,6 +990,22 @@ fw.describe("Target & Focus - the countdown on the target buffs", function()
 		assert(DrawsNumbers(DebuffContainer(targetFrame), TARGET_DEBUFF_GROUP), "debuffs keep theirs")
 	end)
 
+	it("goes from the debuffs and stays on the buffs with the other switch", function()
+		options.Buffs = { EnableNumbers = true }
+		options.ShowDebuffNumbers = false
+		module:Refresh()
+
+		local debuffs = DrawsNumbers(DebuffContainer(targetFrame), TARGET_DEBUFF_GROUP)
+		local buffs = DrawsNumbers(BuffContainer(targetFrame), FRIEND_BUFF_GROUP)
+
+		options.ShowDebuffNumbers = nil
+		module:Refresh()
+
+		assert(not debuffs, "no countdown on the debuffs")
+		assert(buffs, "buffs keep theirs")
+		assert(DrawsNumbers(DebuffContainer(targetFrame), TARGET_DEBUFF_GROUP), "a missing key is shown")
+	end)
+
 	it("shows for a profile saved before the switch existed", function()
 		options.Buffs = nil
 		module:Refresh()
@@ -997,6 +1031,30 @@ fw.describe("Target & Focus - the countdown on the target buffs", function()
 
 		assert(hidden > 0, "the preview buffs are bare")
 		assert(shown > 0, "and the preview debuffs are not")
+	end)
+
+	it("goes from the preview debuffs and stays on the preview buffs", function()
+		options.Buffs = { EnableNumbers = true }
+		options.ShowDebuffNumbers = false
+		module:StartTesting()
+
+		local hidden, shown = 0, 0
+
+		for _, fill in ipairs(fills) do
+			if fill.Frame:GetParent() == targetFrame then
+				if fill.HideNumbers then
+					hidden = hidden + 1
+				else
+					shown = shown + 1
+					assert(not Includes(fill.Spells, testSpells.FrameAuras.Debuffs[1]), "debuffs only")
+				end
+			end
+		end
+
+		options.ShowDebuffNumbers = nil
+
+		assert(hidden > 0, "the preview debuffs are bare")
+		assert(shown > 0, "and the preview buffs are not")
 	end)
 end)
 
@@ -1060,7 +1118,7 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 	it("indents the bar by the width of its spell icon", function()
 		ClientHangsBarBelowAuras()
 
-		fw.eq((BarOffsets()), 21, "the icon's left edge meets the rows'")
+		fw.eq((BarOffsets()), 22, "the icon's left edge meets the rows'")
 	end)
 
 	it("keeps its offsets when another addon writes its own over them", function()
@@ -1086,12 +1144,12 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 			bar:SetPointsOffset(42, -8)
 		end
 		ClientHangsBarBelowAuras()
-		fw.eq((BarOffsets()), 21, "after the client's anchor")
+		fw.eq((BarOffsets()), 22, "after the client's anchor")
 
 		module:Refresh()
 		bar.SetPoint = setPoint
 
-		fw.eq((BarOffsets()), 21, "and after our own")
+		fw.eq((BarOffsets()), 22, "and after our own")
 	end)
 
 	it("writes no offsets when no other addon does", function()
@@ -1519,7 +1577,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 
 		assert(relativeTo == DebuffContainer(targetFrame), "the bar hangs off the outer row")
 		fw.eq(bar:GetNumPoints(), 1)
-		fw.eq(table.concat({ point, relativePoint, x, y }, " "), "TOPLEFT BOTTOMLEFT 21 -4")
+		fw.eq(table.concat({ point, relativePoint, x, y }, " "), "TOPLEFT BOTTOMLEFT 22 -4")
 	end
 
 	local function ClientMakesRoomForToT()
@@ -1541,6 +1599,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 		bar:SetClampRectInsets(1, 2, 3, 4)
 		bar:SetClampedToScreen(false)
 		bar.layoutAspect = true
+		tot:Show()
 		Enable(true)
 		module:Refresh()
 		ClientMakesRoomForToT()
@@ -1596,6 +1655,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 	it("lets go of the clamp whenever the bar no longer needs it", function()
 		local cases = {
 			gone = function()
+				tot:Hide()
 				targetFrame.haveToT = nil
 				ClientAnchorsBar("TOPLEFT", targetFrame, "BOTTOMLEFT", 43, 5)
 			end,
@@ -1622,6 +1682,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 
 		for name, leave in pairs(cases) do
 			module:StopTesting()
+			tot:Show()
 			targetFrame.buffsOnTop, bar.layoutAspect = nil, true
 			targetFrame:ConfigureAuraContainer()
 			Enable(true)
@@ -1635,6 +1696,36 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 
 			assert(ok, name .. ": " .. tostring(err))
 		end
+	end)
+
+	it("goes by target of target being on screen, not by the client's flag", function()
+		tot:Hide()
+		CheckReleased()
+
+		targetFrame.haveToT = nil
+		tot:Show()
+		CheckUnderRows()
+		CheckNear(Ceiling(bar), 320 - 46 * 0.64)
+	end)
+
+	it("goes by the client's flag while it will not say what is on screen", function()
+		local real = tot.IsVisible
+
+		tot.IsVisible = function()
+			return wow.markSecret({})
+		end
+
+		local ok, err = pcall(function()
+			module:Refresh()
+			assert(bar:IsClampedToScreen(), "held while the flag is up")
+
+			targetFrame.haveToT = nil
+			module:Refresh()
+			CheckReleased()
+		end)
+
+		tot.IsVisible = real
+		assert(ok, err)
 	end)
 
 	it("puts back a clamp the bar already had", function()
@@ -1709,7 +1800,7 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 		fw.eq(calls, 0)
 	end)
 
-	it("leaves the bar under the rows, unheld, when a number is secret or missing", function()
+	it("keeps the last limit when a number is secret or missing", function()
 		for _, reader in ipairs({
 			{ tot, "GetBottom" }, { tot, "GetEffectiveScale" }, { bar, "GetEffectiveScale" },
 			{ _G.UIParent, "GetHeight" }, { _G.UIParent, "GetEffectiveScale" },
@@ -1728,14 +1819,67 @@ fw.describe("Target & Focus - the cast bar held under target of target", functio
 				local ok, err = pcall(function()
 					module:Refresh()
 					CheckUnderRows()
-					CheckReleased()
+					assert(bar:IsClampedToScreen(), "still held")
 				end)
 
 				owner[name] = real
 
+				if ok then
+					ok, err = pcall(CheckNear, Ceiling(bar), 320 - 46 * 0.64)
+				end
+
 				assert(ok, name .. ": " .. tostring(err))
 			end
 		end
+	end)
+
+	it("clamps and lets go of a bar that keeps its own clamp secret", function()
+		tot:Hide()
+		module:Refresh()
+		CheckReleased()
+
+		local names = { "GetClampRectInsets", "IsClampedToScreen", "SetClampRectInsets", "SetClampedToScreen" }
+		local real = {}
+
+		for _, name in ipairs(names) do
+			real[name] = bar[name]
+		end
+
+		bar.GetClampRectInsets = function()
+			return wow.markSecret({}), wow.markSecret({}), wow.markSecret({}), wow.markSecret({})
+		end
+		bar.IsClampedToScreen = function()
+			return wow.markSecret({})
+		end
+
+		for _, name in ipairs({ "SetClampRectInsets", "SetClampedToScreen" }) do
+			bar[name] = function(self, ...)
+				for index = 1, select("#", ...) do
+					assert(not _G.issecretvalue((select(index, ...))), name .. " was handed a secret")
+				end
+
+				real[name](self, ...)
+			end
+		end
+
+		local clamped, released
+		local ok, err = pcall(function()
+			tot:Show()
+			module:Refresh()
+			clamped = real.IsClampedToScreen(bar)
+			tot:Hide()
+			module:Refresh()
+			released = not real.IsClampedToScreen(bar)
+		end)
+
+		for _, name in ipairs(names) do
+			bar[name] = real[name]
+		end
+
+		assert(ok, err)
+		assert(clamped, "held below target of target")
+		assert(released, "let go once it leaves")
+		fw.eq(table.concat({ bar:GetClampRectInsets() }, " "), "0 0 0 0")
 	end)
 
 	it("never touches a bar another addon has placed", function()
@@ -1841,12 +1985,96 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		return table.concat(counts, ",")
 	end
 
+	it("leaves the client's three pixels between icons and between lines", function()
+		local perRow = options.PerRow
+
+		options.PerRow = 2
+
+		local ok, err = pcall(function()
+			module:Refresh()
+
+			for container, helpful in pairs({
+				[BuffContainer(targetFrame)] = true,
+				[DebuffContainer(targetFrame)] = false,
+			}) do
+				local aura = { Helpful = helpful, Mine = true }
+				local placed = acm.flowLayout(container, { aura, aura, aura }).Placed
+
+				fw.eq(placed[2].X - placed[1].X - placed[1].Size, 3, "beside each other")
+				fw.eq(placed[3].Y - placed[1].Y - placed[1].Size, 3, "one line to the next")
+			end
+		end)
+
+		options.PerRow = perRow
+		assert(ok, err)
+	end)
+
+	it("spreads an enemy's buffs so two lit neighbours keep a gap, and only theirs", function()
+		local real = { PurgeGlow = options.PurgeGlow, PerRow = options.PerRow, Size = options.Size, OtherSize = options.OtherSize }
+		local spellBook, knows = _G.C_SpellBook, true
+		local buffs = BuffContainer(targetFrame)
+
+		local function Gap(groupKey)
+			local layout = buffs._groups[groupKey].layout
+
+			fw.eq(layout.lineSpacing, layout.elementSpacing, "the same between lines")
+
+			return layout.elementSpacing
+		end
+
+		options.PurgeGlow, options.PerRow, options.Size, options.OtherSize = true, 6, 21, 17
+
+		local ok, err = pcall(function()
+			_G.C_SpellBook = {
+				IsSpellKnown = function()
+					return knows
+				end,
+			}
+			module:Refresh()
+			fw.eq(Gap(ENEMY_BUFF_GROUP), 8)
+			fw.eq(Gap(ENEMY_OTHER_BUFF_GROUP), 8)
+			fw.eq(Gap(FRIEND_BUFF_GROUP), 3, "a friend's buffs never light up")
+
+			local friendCap = buffs._flowMaxLineSize
+
+			env.enemies.target = true
+			module:Refresh()
+			fw.eq(buffs._flowMaxLineSize, friendCap + 6 * 5, "a line still holds the player's count")
+			env.enemies.target = nil
+
+			options.PurgeGlow = false
+			module:Refresh()
+			fw.eq(Gap(ENEMY_BUFF_GROUP), 3, "the glow is off")
+
+			options.PurgeGlow = true
+			module:Refresh()
+			acm.tickAll(400)
+
+			local shows = buffs._calls.Show
+
+			knows = false
+			Fire("SPELLS_CHANGED")
+			acm.tickAll(400)
+			fw.eq(Gap(ENEMY_BUFF_GROUP), 3, "no dispel is known")
+			assert(buffs._calls.Show > shows, "and the icons move without waiting for an aura")
+		end)
+
+		_G.C_SpellBook = spellBook
+		env.enemies.target = nil
+
+		for key, value in pairs(real) do
+			options[key] = value
+		end
+
+		assert(ok, err)
+	end)
+
 	it("packs a line beside target of target by width, as the client does", function()
 		targetFrame.totShown = true
 
 		fw.eq(Lines(21, 17, 0, 10), "5,5", "five small icons fit 101 pixels")
 		fw.eq(Lines(21, 17, 5, 0), "4,1", "and four large ones")
-		fw.eq(Lines(21, 17, 2, 4), "5,1", "two large and three small fill it exactly")
+		fw.eq(Lines(21, 17, 2, 4), "4,2", "two large and three small are four pixels over")
 		fw.eq(Lines(21, 30, 0, 4), "3,1", "a larger size for the rest wraps sooner")
 	end)
 
@@ -2250,6 +2478,32 @@ fw.describe("Target & Focus - which row sits nearest the frame", function()
 		WithAnswers(secret, secret, secret, function()
 			CheckPins(debuffs, buffs, false, 9)
 		end)
+	end)
+
+	it("redraws both rows inside the swap itself, in combat too", function()
+		local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
+		local after = C_Timer.After
+		local queued = {}
+
+		C_Timer.After = function(_, callback)
+			queued[#queued + 1] = callback
+		end
+		env.inCombat = true
+
+		local buffShows, debuffShows = buffs._calls.Show, debuffs._calls.Show
+
+		Fire("PLAYER_TARGET_CHANGED")
+
+		local buffsNow, debuffsNow = buffs._calls.Show, debuffs._calls.Show
+
+		C_Timer.After = after
+
+		for _, callback in ipairs(queued) do
+			callback()
+		end
+
+		assert(buffsNow > buffShows, "the last target's buffs do not get another frame")
+		assert(debuffsNow > debuffShows, "nor do its debuffs")
 	end)
 
 	it("swaps both ways in combat without an anchor cycle", function()
@@ -2696,14 +2950,26 @@ focusFrame.spellbar = _G.CreateFrame("Frame", nil, focusFrame)
 focusFrame.spellbar.HasAnyForbiddenAspects = function()
 	return true
 end
-focusFrame.spellbar:SetPoint("TOPLEFT", focusFrame, "BOTTOMLEFT", wow.markSecret({}), 0)
+focusFrame.spellbar:SetPoint("TOPLEFT", focusFrame, "BOTTOMLEFT", 0, 0)
 
 local plainSetPoint = focusFrame.spellbar.SetPoint
+local plainGetPoint = focusFrame.spellbar.GetPoint
+local plainGetNumPoints = focusFrame.spellbar.GetNumPoints
+
+-- Switched on in combat, the rows find a bar whose whole anchor is secret, the count included.
+focusFrame.spellbar.GetNumPoints = function()
+	return wow.markSecret({})
+end
+focusFrame.spellbar.GetPoint = function()
+	return wow.markSecret({}), wow.markSecret({}), wow.markSecret({}), wow.markSecret({}), wow.markSecret({})
+end
 
 focusFrame.spellbar.SetPoint = function(self, ...)
 	for index = 1, select("#", ...) do
 		assert(not issecretvalue((select(index, ...))), "SetPoint refuses a secret value")
 	end
+
+	self.GetPoint, self.GetNumPoints = plainGetPoint, plainGetNumPoints
 
 	return plainSetPoint(self, ...)
 end
@@ -3447,6 +3713,27 @@ fw.describe("Target & Focus - a cast bar on a frame seen for the first time", fu
 		Enable(false)
 		module:Refresh()
 		CheckByFrame(bar, frame, 5)
+	end)
+
+	it("takes the bar on the next pass when the first could not read it", function()
+		local frame, bar = NewTargetFrame(true)
+		local realCount = bar.GetNumPoints
+
+		frame.haveToT = nil
+		bar.GetNumPoints = function()
+			error("unreadable")
+		end
+
+		local ok = pcall(module.Refresh, module)
+
+		bar.GetNumPoints = realCount
+		assert(not ok, "the read failed")
+
+		module:Refresh()
+
+		local _, relativeTo = bar:GetPoint(1)
+
+		assert(relativeTo == DebuffContainer(frame), "it hangs off the outer row")
 	end)
 
 	it("puts a refused bar that never had an anchor at the client's spot", function()

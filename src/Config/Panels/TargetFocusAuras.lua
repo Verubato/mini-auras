@@ -65,7 +65,6 @@ function M:Build(panel)
 		Parent = panel,
 		Lines = {
 			L["Replaces Blizzard's auras on the target and focus frames with these ones."],
-			L["Debuffs come first on an enemy, and buffs come first on a friend. The second row moves up when the first is empty."],
 			L["Filtered draws from the spell list under Frame Auras, on the Spells tab."],
 		},
 	})
@@ -93,18 +92,23 @@ function M:Build(panel)
 		{
 			Key = "MyBuffs",
 			Label = L["My buffs"],
-			Tooltip = L["On a unit you can help, shows only the buffs you cast yourself."],
+			Tooltip = L["Show only my buffs on a friendly target."],
 		},
 		{
 			Key = "MyDebuffs",
 			Label = L["My debuffs"],
-			Tooltip = L["On a unit you cannot help, shows only the debuffs you applied yourself."],
+			Tooltip = L["Show only my debuffs on an enemy target."],
 		},
 		{
 			Options = options.Buffs,
 			Key = "EnableNumbers",
 			Label = L["Show buff numbers"],
-			Tooltip = L["Shows cooldown numbers on buffs. Debuffs always show theirs."],
+			Tooltip = L["Shows cooldown numbers on buffs."],
+		},
+		{
+			Key = "ShowDebuffNumbers",
+			Label = L["Show debuff numbers"],
+			Tooltip = L["Shows cooldown numbers on debuffs."],
 		},
 	}, settings, moduleName.TargetFocusAuras)
 

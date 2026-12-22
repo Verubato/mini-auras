@@ -807,8 +807,10 @@ local dbDefaults = {
 			-- PurgeColor is only used while this is on.
 			PurgeCustomColor = false,
 			PurgeColor = { R = 0.35, G = 0.7, B = 1 },
-			-- The countdown text on the buff row. Debuffs have no switch.
+			-- The countdown text on the buff row.
 			Buffs = { EnableNumbers = true },
+			-- A nested table here would be replaced on a profile switch, stranding the page's control.
+			ShowDebuffNumbers = true,
 		},
 		---@class PersonalAurasModuleOptions
 		---@field Groups PersonalAuraGroup[] User-authored groups. Opaque to CleanTable, which would otherwise strip every entry against the empty template. See Config/Migrator.

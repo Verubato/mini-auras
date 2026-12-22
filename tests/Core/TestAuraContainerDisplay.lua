@@ -147,6 +147,30 @@ fw.describe("AuraContainerDisplay - creation", function()
 		assert(instance.Frame._flowMaxLineSize == full, "switching it back on puts it back")
 	end)
 
+	fw.it("gives one group its own spacing, and measures the wrap cap by it while it can draw", function()
+		local instance = display:New(_G.UIParent, "target", {
+			{ Key = "wide", FilterString = "HARMFUL|CROWD_CONTROL", MaxIcons = 3 },
+			{ Key = "plain", FilterString = "HARMFUL", MaxIcons = 3 },
+		}, 30, 2, "Test", { PerLine = 3 })
+		local groups = instance.Frame._groups
+		local cap = instance.Frame._flowMaxLineSize
+
+		instance:SetGroupSpacing({ "wide" }, 7)
+
+		fw.eq(groups.wide.layout.elementSpacing, 7)
+		fw.eq(groups.wide.layout.lineSpacing, 7)
+		fw.eq(groups.plain.layout.elementSpacing, 2, "the other keeps the display's")
+		fw.eq(instance.Frame._flowMaxLineSize, cap + 3 * 5)
+
+		instance:SetMaxIcons("wide", 0)
+		fw.eq(instance.Frame._flowMaxLineSize, cap, "a group that draws nothing takes no room")
+
+		instance:SetMaxIcons("wide", 3)
+		instance:SetGroupSpacing({ "wide" }, nil)
+		fw.eq(groups.wide.layout.elementSpacing, 2, "nil goes back")
+		fw.eq(instance.Frame._flowMaxLineSize, cap)
+	end)
+
 	fw.it("builds a glow frame per button", function()
 		local instance = newInstance()
 		assert(anyGlowFrames(instance), "glow overlays exist from creation")
@@ -2607,6 +2631,57 @@ fw.describe("AuraContainerDisplay - refreshing a token whose occupant changed", 
 		instance:SetMaxIcons("cc", 6)
 
 		assert((frame._calls.Show or 0) == shows + 1, "one bounce, not one per ask")
+	end)
+
+	fw.it("bounces before returning when asked to, and only the once", function()
+		local instance = newInstance()
+		local frame = instance.Frame
+		local after = C_Timer.After
+		local queued = {}
+
+		C_Timer.After = function(_, callback)
+			queued[#queued + 1] = callback
+		end
+
+		local shows = frame._calls.Show or 0
+
+		instance:SetMaxIcons("cc", 3, true)
+		instance:RequestRefresh(true)
+
+		local atOnce = frame._calls.Show or 0
+
+		for _, callback in ipairs(queued) do
+			callback()
+		end
+
+		local afterFlush = frame._calls.Show or 0
+
+		instance:SetMaxIcons("cc", 4)
+		queued[#queued]()
+		C_Timer.After = after
+
+		assert(atOnce == shows + 1, "nothing waited for the next frame")
+		assert(afterFlush == atOnce, "and the queued bounce had nothing left to do")
+		assert((frame._calls.Show or 0) == atOnce + 1, "a later change still gets its own")
+	end)
+
+	fw.it("still settles a change parked in combat after an immediate bounce", function()
+		local instance = newInstance()
+		local frame = instance.Frame
+
+		_G.InCombatLockdown = function() return true end
+		instance:SetMaxIcons("cc", 3)
+		instance:RequestRefresh(true)
+		instance:SetMaxIcons("cc", 4)
+		_G.InCombatLockdown = function() return false end
+
+		local shows = frame._calls.Show or 0
+
+		displayEvents:TriggerEvent("PLAYER_REGEN_ENABLED")
+		assert((frame._calls.Show or 0) == shows + 1, "the later change was not lost, or settled twice")
+
+		instance:SetMaxIcons("cc", 5)
+		assert((frame._calls.Show or 0) == shows + 2, "and the queue still takes it afterwards")
 	end)
 
 	fw.it("leaves an untracked display alone", function()

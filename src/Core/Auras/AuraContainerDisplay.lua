@@ -347,16 +347,34 @@ end
 -- intrinsic OnShow runs in secure context and issues a full refresh. Nothing renders between the
 -- two calls, so the bounce is invisible.
 --
--- It is coalesced to one per display per frame, because a configure pass calls several setters in
+-- A queued bounce is coalesced to one per display per frame, because a configure pass calls several setters in
 -- a row. In combat the flags are left parked, since aura events are frequent enough there to
 -- settle them, and the pending bounce is flushed on the regen event either way.
 
----Adds a display to the queue the next flush drains. The flag is the caller's to set, and it is
----what keeps a display out of the queue twice.
+---Adds a display to the queue the next flush drains, once however often it is asked.
 ---@param instance AuraContainerDisplay
 local function QueueBounce(instance)
+	if instance.BounceQueued then
+		return
+	end
+
+	instance.BounceQueued = true
 	pendingBounceCount = pendingBounceCount + 1
 	pendingBounces[pendingBounceCount] = instance
+end
+
+---@param instance AuraContainerDisplay
+local function Bounce(instance)
+	instance.BouncePending = false
+	instance.BounceUrgent = false
+
+	local frame = instance.Frame
+
+	-- A hidden frame needs no bounce, since the OnShow on its way back arms the processor.
+	if frame:IsShown() then
+		frame:Hide()
+		frame:Show()
+	end
 end
 
 local function FlushPendingBounces()
@@ -381,24 +399,18 @@ local function FlushPendingBounces()
 	for i = 1, count do
 		local instance = flushing[i]
 		flushing[i] = nil
+		instance.BounceQueued = false
 
 		-- In combat only the urgent ones go through. The rest are setter-driven and settle on the
 		-- unit's next aura event, which combat has plenty of. An occupant swap has nothing coming
 		-- that would settle it, so it cannot wait for the regen event.
 		-- A parked display goes back on the queue still flagged, and the regen event is what
 		-- schedules the flush for it.
-		if inCombat and not instance.BounceUrgent then
-			QueueBounce(instance)
-		else
-			instance.BouncePending = false
-			instance.BounceUrgent = false
-
-			local frame = instance.Frame
-
-			-- A hidden frame needs no bounce, since the OnShow on its way back arms the processor.
-			if frame:IsShown() then
-				frame:Hide()
-				frame:Show()
+		if instance.BouncePending then
+			if inCombat and not instance.BounceUrgent then
+				QueueBounce(instance)
+			else
+				Bounce(instance)
 			end
 		end
 	end
@@ -407,10 +419,8 @@ end
 ---@param instance AuraContainerDisplay
 ---@param urgent boolean? Bounce even in combat, for a change nothing else will settle.
 local function MarkBouncePending(instance, urgent)
-	if not instance.BouncePending then
-		instance.BouncePending = true
-		QueueBounce(instance)
-	end
+	instance.BouncePending = true
+	QueueBounce(instance)
 
 	if urgent then
 		instance.BounceUrgent = true
@@ -1529,10 +1539,15 @@ local function LineSize(instance)
 	end
 
 	local size = instance.Size
+	local spacing = instance.Spacing
 	local premium = 0
 
 	for _, group in ipairs(instance.Groups) do
 		local extra = GroupSize(instance, group) - size
+
+		if group.Spacing and group.MaxIcons ~= 0 then
+			spacing = math.max(spacing, group.Spacing)
+		end
 
 		if extra > 0 then
 			premium = premium + extra * math.min(group.MaxIcons or 3, perLine)
@@ -1540,7 +1555,7 @@ local function LineSize(instance)
 	end
 
 	-- Every scaled icon a group can land on one line counts, or a full line wraps early.
-	local byCount = perLine * size + perLine * instance.Spacing + premium
+	local byCount = perLine * size + perLine * spacing + premium
 
 	return lineWidth and math.min(byCount, lineWidth) or byCount
 end
@@ -1581,6 +1596,7 @@ end
 local function BuildGroupLayout(instance, group)
 	local layout = group.OwnLayout or {}
 	local size = GroupSize(instance, group)
+	local spacing = group.Spacing or instance.Spacing
 
 	group.OwnLayout = layout
 
@@ -1595,10 +1611,10 @@ local function BuildGroupLayout(instance, group)
 		return layout
 	end
 
-	layout.elementSpacing = instance.Spacing
-	layout.lineSpacing = instance.Spacing
-	layout.elementSpacingX = instance.Spacing
-	layout.elementSpacingY = instance.Spacing
+	layout.elementSpacing = spacing
+	layout.lineSpacing = spacing
+	layout.elementSpacingX = spacing
+	layout.elementSpacingY = spacing
 	-- Bars and art are as wide as the style asks and as tall as the size. Icons are square.
 	layout.elementWidth = instance.Texture and TextureWidth(instance)
 		or instance.Bar and BarWidth(instance) or size
@@ -1946,7 +1962,8 @@ end
 ---Both halves are needed. UpdateAllAuras from addon context only marks the dirty flags nothing is
 ---armed to consume, hence the bounce. The bounce is urgent because a target swap happens mid-fight,
 ---where the ordinary flags are parked until combat drops.
-function M:RequestRefresh()
+---@param now boolean? Bounce before returning, so the last occupant's auras never get another frame.
+function M:RequestRefresh(now)
 	local frame = self.Frame
 	local unit = frame:GetUnit()
 
@@ -1959,7 +1976,11 @@ function M:RequestRefresh()
 		frame:SetUnit(unit)
 	end
 
-	MarkBouncePending(self, true)
+	if now then
+		Bounce(self)
+	else
+		MarkBouncePending(self, true)
+	end
 end
 
 ---Enables or disables aura tracking. A disabled container unregisters its events.
@@ -2138,9 +2159,9 @@ function M:SetMaxIcons(groupKey, maxIcons, urgent)
 
 	group.MaxIcons = maxIcons
 
-	-- The wrap cap counts how many of a scaled group's icons can share a line, so a budget that
+	-- The wrap cap counts a group's own size and spacing only while it can draw, so a budget that
 	-- moves has to be worked back into it.
-	if group.SizeScale and self.PerLine then
+	if (group.SizeScale or group.Spacing) and self.PerLine then
 		ApplyFlowLayout(self)
 	end
 
@@ -2270,6 +2291,28 @@ function M:SetGroupSizeScale(groupKeys, scale, held)
 		SetRestylePending(self, true)
 	elseif changed then
 		self:RestyleButtons()
+	end
+end
+
+---Sets the gap the named groups leave between their icons and lines. Nil goes back to the display's
+---own. No button changes, so nothing is held back in combat.
+---@param groupKeys string[]
+---@param spacing number?
+function M:SetGroupSpacing(groupKeys, spacing)
+	local changed = false
+
+	for _, groupKey in ipairs(groupKeys) do
+		local group = self.GroupsByKey[groupKey]
+
+		if group and group.Spacing ~= spacing then
+			group.Spacing = spacing
+			changed = true
+		end
+	end
+
+	if changed then
+		ApplyGroupLayout(self)
+		MarkBouncePending(self)
 	end
 end
 
@@ -2671,6 +2714,8 @@ end
 ---@field SizeScale number? What this group's icons are drawn at, as a share of the display's own
 ---size. Unset draws them at it, which is what every group but a deliberately larger one wants.
 ---Changed after creation with SetGroupSizeScale.
+---@field Spacing number? The gap between this group's icons and lines. Unset follows the display.
+---Changed after creation with SetGroupSpacing.
 ---@field LayoutIndex number? Where this group sits in the row, for a display whose groups are not
 ---declared in the order they are drawn in. Unset leaves the engine on declaration order.
 ---@field Spacer number? Draws nothing and makes the container this many pixels longer, on a line of

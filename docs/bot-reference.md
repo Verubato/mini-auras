@@ -881,7 +881,8 @@ type, such as Weakened Soul, in red. There is no switch for the ring, and buffs 
 On an enemy the debuffs come first, nearest the frame, and the buffs after them. On a friendly unit
 the buffs come first. This is the order Blizzard's own frames use, and it follows the unit as you
 switch target or a duel starts. A small gap separates the two rows. When the first row is empty the
-second moves up to take its place, with no gap. In each row the auras cast by you, your pet, or your
+second moves up to take its place, with no gap. While the purge glow is on and you know a dispel, an
+enemy's buffs sit further apart, so two glowing icons do not run together. In each row the auras cast by you, your pet, or your
 vehicle come first at **My aura size**, and everyone else's follow at **Other aura size**. When the
 unit is you, all of its buffs use **My aura size**. Its debuffs still use both sizes. While a unit
 is too far away for the game to say who cast its auras, such as a party member in another zone, both
@@ -912,9 +913,9 @@ tooltip for a buff the filters hide.
   Frame Auras.
   An enemy shows all of its buffs.
 - **Only short buffs** (off) - hides buffs that run longer than two minutes.
-- **My buffs** (off) - on a unit you can help, only the buffs you cast yourself.
-- **My debuffs** (off) - on a unit you cannot help, only the debuffs you applied yourself.
-- **Show buff numbers** (on) - the countdown text on the buffs. Debuffs always show theirs. The
+- **My buffs** (off) - on a friendly target, only the buffs you cast yourself.
+- **My debuffs** (off) - on an enemy target, only the debuffs you applied yourself.
+- **Show buff numbers** (on) and **Show debuff numbers** (on) - the countdown text on each. The
   global **Disable Numbers** in Misc still takes the text off everywhere.
 - **Purge glow** (on) - lights up the buffs on an enemy that you can take off, with the game's own
   gold highlight. The **Glow Type** in Misc does not change it. It goes by the dispel spells your

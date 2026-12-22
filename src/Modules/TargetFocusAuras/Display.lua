@@ -30,6 +30,7 @@ local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
 -- Filled whenever its row draws anything, so an empty row leaves no gap.
 local DEBUFF_SPACER_GROUP = "TargetDebuffSpacer"
 local BUFF_SPACER_GROUP = "TargetBuffSpacer"
+local ENEMY_BUFF_GROUPS = { ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
 local OTHER_GROUPS = { OTHER_DEBUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
 -- Opposites, so an aura lands in one of a pair as long as the engine can tell who cast it.
 local MY_DEBUFF_FILTER = "HARMFUL|PLAYER"
@@ -41,7 +42,10 @@ local ALL_DEBUFF_FILTER = "HARMFUL"
 -- What counts as a buff worth seeing on a target: anything the fight could plausibly turn on. Past
 -- this it is a raid buff, a flask, or some other thing that is simply always there.
 local SHORT_BUFF_SECONDS = 2 * 60
-local ICON_SPACING = 2
+-- The gap the client leaves between its own icons.
+local ICON_SPACING = 3
+-- How far the purge highlight's bright edge reaches past an icon, as a share of the icon's size.
+local PURGE_GLOW_REACH = 0.12
 local ROW_GAP = 6
 -- Rows below the frame wrap downwards, and rows above it wrap upwards.
 local ROW_GROW = "RIGHT"
@@ -51,9 +55,8 @@ local MIRRORED_ROW_GROW = "RIGHT_UP"
 local ROW_X = 5
 local ROW_Y = 9
 local MIRRORED_ROW_Y = -6
--- The cast bar normally sits where the auras now are, so it follows the lower row instead. It is
--- indented further than the rows are, which lines its spell icon up with theirs.
-local CASTBAR_X = 21
+-- The spell icon hangs 21 left of the bar, and one more puts its drawn edge level with the rows.
+local CASTBAR_X = 22
 -- Where the client itself puts the bar below its aura container.
 local CASTBAR_STOCK_X = 18
 local CASTBAR_STOCK_Y = -10
@@ -283,18 +286,39 @@ local function FontScale()
 	return tonumber(options and options.FontScale) or DEFAULT_FONT_SCALE
 end
 
+---@param forBuffs boolean?
 ---@return boolean
-local function HidesBuffNumbers()
+local function HidesNumbers(forBuffs)
 	local options = Options()
-	local buffs = options and options.Buffs
 
-	return buffs ~= nil and buffs.EnableNumbers == false
+	if not options then
+		return false
+	end
+
+	if not forBuffs then
+		return options.ShowDebuffNumbers == false
+	end
+
+	return options.Buffs ~= nil and options.Buffs.EnableNumbers == false
 end
 
 ---@param options TargetFocusAurasModuleOptions
 ---@return number mine, number others
 local function IconSizes(options)
 	return options.Size or DEFAULT_SIZE, options.OtherSize or DEFAULT_OTHER_SIZE
+end
+
+---The gap between an enemy's buffs. Two lit neighbours would fill the usual one with their glow.
+---@param options TargetFocusAurasModuleOptions
+---@return number? spacing Nil while nothing can light up, which leaves the usual gap.
+local function EnemyBuffSpacing(options)
+	if options.PurgeGlow ~= true or next(enemyDispels:Get()) == nil then
+		return nil
+	end
+
+	local reach = math.max(IconSizes(options)) * PURGE_GLOW_REACH
+
+	return ICON_SPACING + math.floor(2 * reach + 0.5)
 end
 
 ---How wide a line may get while the target of target frame takes the space beside the rows, or nil
@@ -377,11 +401,10 @@ local function BuildStyle(forBuffs)
 	style.Stacks = true
 	style.StackCoefficient = STACK_COEFFICIENT
 	style.ReverseCooldown = true
+	style.HideNumbers = HidesNumbers(forBuffs)
 
-	-- Debuffs always show their time, so only the buff row has a switch for it.
 	if forBuffs then
 		dispelTypes = enemyDispels:Get()
-		style.HideNumbers = HidesBuffNumbers()
 		style.GlowDispelTypes = dispelTypes
 		style.PurgeArt = true
 		style.StealableColor = PurgeTint()
@@ -420,6 +443,26 @@ local function HasTargetOfTarget(frame)
 	local has = frame.haveToT
 
 	return not mini:IsSecret(has) and has == true
+end
+
+---Whether target of target is on screen. The client's flag is only kept in step when the client
+---itself shows or hides it.
+---@param frame table
+---@return boolean
+local function IsTargetOfTargetVisible(frame)
+	local tot = frame.totFrame
+
+	if not tot then
+		return false
+	end
+
+	local visible = tot:IsVisible()
+
+	if mini:IsSecret(visible) then
+		return HasTargetOfTarget(frame)
+	end
+
+	return visible == true
 end
 
 ---The client refuses secret values from an addon, and only after the old anchor is gone.
@@ -518,16 +561,23 @@ end
 local function ClampBelowTargetOfTarget(host, bar)
 	local inset = ClampInset(host, bar)
 
+	-- The last limit it could read still beats none, so an earlier clamp stays.
 	if not inset then
-		ReleaseClamp(host, bar)
 		return
 	end
 
 	if not host.BarClamp then
 		local left, right, top, bottom = bar:GetClampRectInsets()
+		local clamped = bar:IsClampedToScreen()
 
+		-- Hanging off the rows can make these secret, which the setters refuse, so a frame's own
+		-- defaults stand in.
 		host.BarClamp = {
-			Left = left, Right = right, Top = top, Bottom = bottom, Clamped = bar:IsClampedToScreen(),
+			Left = pixels:Number(left) or 0,
+			Right = pixels:Number(right) or 0,
+			Top = pixels:Number(top) or 0,
+			Bottom = pixels:Number(bottom) or 0,
+			Clamped = not mini:IsSecret(clamped) and clamped == true,
 		}
 	end
 
@@ -719,12 +769,10 @@ local function AnchorCastBar(host)
 		return
 	end
 
-	local besideToT = HasTargetOfTarget(host.Frame)
-
 	if not CanAnchorTo(bar, trailing) then
 		RestoreCastBar(host)
 
-		if besideToT and IsAtClientSpot(host) then
+		if HasTargetOfTarget(host.Frame) and IsAtClientSpot(host) then
 			LowerByFrame(host, bar)
 		end
 
@@ -733,7 +781,7 @@ local function AnchorCastBar(host)
 
 	HangBelow(host, bar, trailing, offsetY)
 
-	if besideToT and not testModeActive then
+	if IsTargetOfTargetVisible(host.Frame) and not testModeActive then
 		ClampBelowTargetOfTarget(host, bar)
 	else
 		ReleaseClamp(host, bar)
@@ -745,8 +793,14 @@ end
 ---@param bar table
 local function RememberCastBar(host, bar)
 	local points = {}
+	local count = bar:GetNumPoints()
 
-	for index = 1, bar:GetNumPoints() do
+	-- The client only ever gives the bar a single point.
+	if mini:IsSecret(count) then
+		count = 1
+	end
+
+	for index = 1, count do
 		local point, relativeTo, relativePoint, x, y = bar:GetPoint(index)
 
 		points[index] = {
@@ -768,9 +822,8 @@ local function HookCastBar(host)
 		return
 	end
 
-	host.BarHooked = true
-
 	RememberCastBar(host, bar)
+	host.BarHooked = true
 
 	-- Blizzard re-anchors the bar whenever it puts one up, so this has to be taken back every time.
 	hooksecurefunc(bar, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
@@ -850,6 +903,7 @@ local function Build(host)
 	local perRow = options.PerRow or DEFAULT_PER_ROW
 	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
 	local purgeGlow = options.PurgeGlow == true
+	local enemySpacing = EnemyBuffSpacing(options)
 	local buffFilters, debuffFilters = Candidates(host)
 
 	host.MyDebuffFilter = MY_DEBUFF_FILTER
@@ -908,6 +962,7 @@ local function Build(host)
 			MaxIcons = maxIcons,
 			CandidateFilters = buffFilters,
 			Glow = purgeGlow,
+			Spacing = enemySpacing,
 		},
 		{
 			Key = ENEMY_OTHER_BUFF_GROUP,
@@ -916,6 +971,7 @@ local function Build(host)
 			CandidateFilters = buffFilters,
 			Glow = purgeGlow,
 			SizeScale = otherScale,
+			Spacing = enemySpacing,
 		},
 		{
 			Key = BUFF_SPACER_GROUP,
@@ -1091,7 +1147,7 @@ end
 ---@param forBuffs boolean?
 local function FillTestRow(container, options, perRow, forBuffs)
 	local fontScale = FontScale()
-	local hideNumbers = forBuffs and HidesBuffNumbers()
+	local hideNumbers = HidesNumbers(forBuffs)
 	-- The whole budget, since the live row wraps onto a second line rather than dropping what
 	-- will not fit on the first.
 	local maxIcons = math.max(1, options.MaxIcons or DEFAULT_MAX_ICONS)
@@ -1273,9 +1329,15 @@ local function HookTargetOfTarget(host)
 	host.ToTHooked = true
 
 	local function Follow()
-		if active and HasTargetOfTarget(host.Frame) then
+		if active and IsTargetOfTargetVisible(host.Frame) then
 			AnchorCastBar(host)
 		end
+	end
+
+	for _, script in ipairs({ "OnShow", "OnHide" }) do
+		tot:HookScript(script, function()
+			AnchorCastBar(host)
+		end)
 	end
 
 	for _, frame in ipairs({ host.Frame, tot }) do
@@ -1325,6 +1387,7 @@ local function Apply(host)
 
 	host.Buffs:SetGroupGlow(ENEMY_BUFF_GROUP, options.PurgeGlow == true)
 	host.Buffs:SetGroupGlow(ENEMY_OTHER_BUFF_GROUP, options.PurgeGlow == true)
+	host.Buffs:SetGroupSpacing(ENEMY_BUFF_GROUPS, EnemyBuffSpacing(options))
 	AnchorRows(host)
 	Refilter(host)
 	HookLayout(host)
@@ -1367,6 +1430,7 @@ local function RefreshDispelTypes()
 	for _, host in ipairs(hosts) do
 		if host.Buffs then
 			host.Buffs:ApplyConfig(size, ICON_SPACING, BuildStyle(true))
+			host.Buffs:SetGroupSpacing(ENEMY_BUFF_GROUPS, EnemyBuffSpacing(options))
 		end
 	end
 end
@@ -1377,8 +1441,8 @@ local function Reread(host)
 	-- The refresh is what makes the display re-read the unit, so its filters have to be in place
 	-- first.
 	Refilter(host, true)
-	host.Debuffs:RequestRefresh()
-	host.Buffs:RequestRefresh()
+	host.Debuffs:RequestRefresh(true)
+	host.Buffs:RequestRefresh(true)
 end
 
 ---A unit walking in or out of sight has no event.
