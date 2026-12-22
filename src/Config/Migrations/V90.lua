@@ -3,7 +3,7 @@ local _, addon = ...
 local M = addon.Config.Migrator
 
 -- Held here so a later change to the defaults leaves this step alone.
-local MAX_ICONS = 16
+local MAX_ICONS = 12
 
 ---Opens the target and focus filters. Their old defaults hid nearly every buff on a friend.
 ---@param vars table The live saved variables, or one profile's snapshot of them.

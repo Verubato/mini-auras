@@ -2991,7 +2991,7 @@ fw.describe("Migrator - the v90 Target & Focus filters", function()
 		local options = vars.Modules.TargetFocusAuras
 
 		AssertOpen(vars)
-		fw.eq(options.MaxIcons, 16)
+		fw.eq(options.MaxIcons, 12)
 		assert(options.Enabled.World == true and options.Size == 30, "the player's own choices stay")
 		fw.eq(vars.Version, 90)
 	end)

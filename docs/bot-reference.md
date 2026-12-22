@@ -928,8 +928,9 @@ made once at the first login after updating.
   once at least one place is ticked, wherever you are standing.
 - **My aura size** 12-40 px (default 21) and **Other aura size** 12-40 px (default 17). A size saved
   before there were two is kept as My aura size.
-- **Max icons** 1-32 (default 16) - counts your auras and other people's separately, in each row. At
-  16, a row can hold 16 of yours and 16 of theirs.
+- **Max icons** 1-32 (default 12) - one setting for both rows, but each row has its own count, and your
+  auras and other people's are counted separately in it. At 12, the buffs can hold 12 of yours and 12
+  of theirs, and so can the debuffs.
 - **Icons per row** 1-12 (default 6) - a line is as wide as that many of the larger icons it can
   show, so it can hold more of the smaller ones. The Test mode preview always wraps at this number.
 - **Font Scale** 0.5-2.0 (default 1.0).

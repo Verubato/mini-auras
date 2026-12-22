@@ -76,7 +76,7 @@ local DEFAULT_SIZE = 21
 local DEFAULT_OTHER_SIZE = 17
 local DEFAULT_FONT_SCALE = 1.0
 local DEFAULT_PER_ROW = 6
-local DEFAULT_MAX_ICONS = 16
+local DEFAULT_MAX_ICONS = 12
 local DEFAULT_TOT_ROW_WIDTH = 101
 -- A 21 pixel icon leaves a count of eight points at the shared ratio.
 local STACK_COEFFICIENT = 0.4

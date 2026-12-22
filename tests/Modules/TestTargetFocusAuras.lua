@@ -1958,7 +1958,7 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		}
 		local auras, counts, lastY = {}, {}, nil
 
-		options.Size, options.OtherSize, options.MyBuffs, options.MaxIcons = size, otherSize, false, 16
+		options.Size, options.OtherSize, options.MyBuffs, options.MaxIcons = size, otherSize, false, 12
 
 		for index = 1, mine + others do
 			auras[index] = { Helpful = true, Mine = index <= mine }

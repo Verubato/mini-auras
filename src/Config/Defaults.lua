@@ -805,7 +805,8 @@ local dbDefaults = {
 			-- Your own auras are the larger ones, as they are on the game's own frames.
 			Size = 21,
 			OtherSize = 17,
-			MaxIcons = 16,
+			-- Two full lines at the default six per row.
+			MaxIcons = 12,
 			PerRow = 6,
 			FontScale = 1.0,
 			-- Every filter is off to start with, so switching this on hides nothing the game showed.
