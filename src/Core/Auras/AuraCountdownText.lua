@@ -94,9 +94,9 @@ local function GetFormatter(msThreshold)
 			fmt:AddBreakpoint({ threshold = 0, step = 1, rounding = up, format = "%d" })
 		end
 		fmt:AddBreakpoint({ threshold = 91, step = 1, rounding = down, min = 1, format = "%dm",
-			components = { { div = 60, rounding = up } } })
+			components = { { div = 60, step = 1, rounding = up } } })
 		fmt:AddBreakpoint({ threshold = 5401, step = 1, rounding = down, min = 1, format = "%dh",
-			components = { { div = 3600, rounding = up } } })
+			components = { { div = 3600, step = 1, rounding = up } } })
 		formatters[msThreshold] = fmt
 	end
 

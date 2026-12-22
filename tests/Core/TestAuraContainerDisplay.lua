@@ -651,6 +651,61 @@ fw.describe("AuraContainerDisplay - dispel-type registrations", function()
 	end)
 end)
 
+fw.describe("AuraContainerDisplay - rounding the countdown text", function()
+	fw.before_each(acm.reset)
+
+	---Rounds by the client's documented modes, and only when the rule gives a step.
+	local function round(value, rule)
+		if not rule.step then
+			return value
+		end
+
+		local steps = value / rule.step
+		local mode = rule.rounding
+
+		if mode == Enum.NumericRuleFormatRounding.Up then
+			steps = math.ceil(steps - 1e-9)
+		elseif mode == Enum.NumericRuleFormatRounding.Down then
+			steps = math.floor(steps + 1e-9)
+		else
+			steps = math.floor(steps + 0.5)
+		end
+
+		return steps * rule.step
+	end
+
+	local function format(breakpoints, seconds)
+		local rule
+
+		for _, breakpoint in ipairs(breakpoints) do
+			if seconds >= breakpoint.threshold then
+				rule = breakpoint
+			end
+		end
+
+		local value = math.max(round(seconds, rule), rule.min or 0)
+
+		if rule.components then
+			value = round(value / rule.components[1].div, rule.components[1])
+		end
+
+		return string.format(rule.format, value)
+	end
+
+	fw.it("rounds minutes and hours up, as the client's own frames do", function()
+		local instance = newInstance()
+		instance:SetStyle({ ShowMilliseconds = true })
+		instance:SetStyle({})
+
+		local breakpoints = instance.Buttons[1]._durationTextOptions.textFormatter.breakpoints
+
+		fw.eq(format(breakpoints, 7199), "2h", "a two hour buff just cast")
+		fw.eq(format(breakpoints, 3599), "60m", "a one hour buff just cast")
+		fw.eq(format(breakpoints, 152), "3m")
+		fw.eq(format(breakpoints, 91), "2m")
+	end)
+end)
+
 fw.describe("AuraContainerDisplay - glow lifecycle", function()
 	fw.before_each(acm.reset)
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed countdown text rounding down, so a two hour buff you just got no longer reads 1h.
 - Party frame icons now refresh whenever ElvUI shows, hides, or reassigns a party or raid frame. This should help with icons missing in the first round of Solo Shuffle.
 
 ## 5.48.0
