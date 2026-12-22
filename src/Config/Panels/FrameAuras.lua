@@ -23,7 +23,7 @@ local SLIDER_ROW_GAP = verticalSpacing * 3
 -- How tall every tab's page is. The window measures its scroll range from the tab container once,
 -- when the page is first shown, so a container that grew on a later tab change could never be
 -- scrolled to. Sized inside the window's own viewport, so only the spell list needs a scrollbar.
-local TAB_HEIGHT = 460
+local TAB_HEIGHT = 490
 
 -- The ranges each setting is held inside. Icon sizes on the party and raid frames are a share of
 -- the frame's own height, and past half of it the row covers the frame it sits on. The target
@@ -487,16 +487,13 @@ function M:Build(panel)
 	enabledDivider:SetPoint("RIGHT", panel, "RIGHT")
 	enabledDivider:SetPoint("TOP", panel, "TOP", 0, 0)
 
-	local enabledEverywhere = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
-		moduleName.FrameAuras)
-
-	-- Half gaps around this row, since the tabs below need the rest of the window's height.
-	local showPets = helpers:BuildSwitch(panel, options, "ShowPets", L["Show on pets"],
+	local showPets = helpers:BuildSwitch(panel, options, "ShowPets", L["Pets"],
 		L["Shows these buffs and debuffs on party and raid pet frames too."], nil, moduleName.FrameAuras)
-	showPets:SetPoint("TOPLEFT", enabledEverywhere, "BOTTOMLEFT", 0, -verticalSpacing / 2)
+	local enabledEverywhere = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
+		moduleName.FrameAuras, showPets)
 
 	local tabContainer = CreateFrame("Frame", nil, panel)
-	tabContainer:SetPoint("TOPLEFT", showPets, "BOTTOMLEFT", 0, -verticalSpacing / 2)
+	tabContainer:SetPoint("TOPLEFT", enabledEverywhere, "BOTTOMLEFT", 0, -verticalSpacing)
 	tabContainer:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
 	tabContainer:SetHeight(TAB_HEIGHT + 34)
 

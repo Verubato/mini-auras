@@ -510,7 +510,7 @@ L:RegisterLocale("ruRU", function() return {
 	["Debuffs"] = "Ослабления",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "Заменяет ауры Blizzard на рамках цели и фокуса этими.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "Заменяет усиления Blizzard на рамках группы и рейда этими.",
-	["Show on pets"] = "Показывать на питомцах",
+	["Pets"] = "Питомцы",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "Показывает эти усиления и ослабления также на рамках питомцев группы и рейда.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "Заменяет ослабления Blizzard на рамках группы и рейда этими.",
 	["Defensives"] = "Защитные",

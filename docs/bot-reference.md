@@ -732,14 +732,14 @@ so an updated curated list still reaches existing profiles.
 Sidebar: General > Frame Auras. Draws the auras on Blizzard's own party and raid frames, in place
 of the ones the game puts there. Separate from Important Auras, which adds a row of tracked CC and
 defensive icons on top of whatever else is on a frame; this one **replaces** what Blizzard draws.
-Pet frames get no frame auras unless **Show on pets** is on (off by default).
+Pet frames get no frame auras unless **Pets** is on (off by default).
 
 Enable in (defaults): all five on (World, Arena, Battlegrounds, Dungeons, Raid). The row sits above
 the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Frame Auras off in
 groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
 they had, and a row the player had off is never turned on.
 
-Show on pets sits under that row and covers both the Buffs and Debuffs rows. The game's raid-style
+Pets is the last switch on that row. It is not a place, and it covers both the Buffs and Debuffs rows. The game's raid-style
 party and raid pet frames then get the same rows, filters, sizes, and spell list as the players.
 They never get a kick icon or a Missing Buff icon. The player's own pet frame beside the player
 frame, and the pets on the standard party frames, are not covered. The game draws no auras of its

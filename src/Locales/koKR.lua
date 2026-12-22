@@ -510,7 +510,7 @@ L:RegisterLocale("koKR", function() return {
 	["Debuffs"] = "디버프",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "대상 및 주시 대상 프레임의 블리자드 오라를 이것으로 대체합니다.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "파티 및 공격대 프레임의 블리자드 버프를 이것으로 대체합니다.",
-	["Show on pets"] = "펫에 표시",
+	["Pets"] = "펫",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "파티 및 공격대 펫 프레임에도 이 버프와 디버프를 표시합니다.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "파티 및 공격대 프레임의 블리자드 디버프를 이것으로 대체합니다.",
 	["Defensives"] = "방어",

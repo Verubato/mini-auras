@@ -508,7 +508,7 @@ L:RegisterLocale("itIT", function() return {
 	["Debuffs"] = "Penalità",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "Sostituisce le aure di Blizzard sui riquadri di bersaglio e focus con queste.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "Sostituisce i benefici di Blizzard sui riquadri di gruppo e incursione con questi.",
-	["Show on pets"] = "Mostra sui pet",
+	["Pets"] = "Pet",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "Mostra questi benefici e penalità anche sui riquadri dei pet di gruppo e incursione.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "Sostituisce le penalità di Blizzard sui riquadri di gruppo e incursione con queste.",
 	["Defensives"] = "Difensivi",

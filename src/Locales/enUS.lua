@@ -511,7 +511,7 @@ L:SetDefaultStrings({
 	["Debuffs"] = "Debuffs",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "Replaces Blizzard's auras on the target and focus frames with these ones.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "Replaces Blizzard's buffs on the party and raid frames with these ones.",
-	["Show on pets"] = "Show on pets",
+	["Pets"] = "Pets",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "Shows these buffs and debuffs on party and raid pet frames too.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "Replaces Blizzard's debuffs on the party and raid frames with these ones.",
 	["Defensives"] = "Defensives",

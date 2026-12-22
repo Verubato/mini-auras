@@ -1022,14 +1022,14 @@ local function LoadForever(class)
 	return addon
 end
 
-fw.describe("Frame Auras page - Show on pets", function()
+fw.describe("Frame Auras page - the Pets switch", function()
 	fw.it("writes its own setting and redraws only this module", function()
 		local addon = Load()
 
 		addon.Config:EnsureWindow()
 
 		local options = addon.Framework:GetSavedVars().Modules.FrameAuras
-		local switch = assert(SwitchFor(addon, addon.L["Show on pets"]), "the switch is on the page")
+		local switch = assert(SwitchFor(addon, addon.L["Pets"]), "the switch is on the page")
 		local realApply = addon.Config.Apply
 		local applied = {}
 
@@ -1045,6 +1045,36 @@ fw.describe("Frame Auras page - Show on pets", function()
 
 		fw.eq(options.ShowPets, true)
 		fw.eq(table.concat(applied, ","), "FrameAuras")
+	end)
+
+	fw.it("sits on the Enable in row, clear of the label before it", function()
+		local addon = Load()
+		local realCheckbox = addon.Framework.Checkbox
+
+		addon.Framework.Checkbox = function(self, options)
+			local checkbox = realCheckbox(self, options)
+
+			-- Wider than a column, as the longest translated labels are.
+			if options.LabelText == addon.L["Raid"] then
+				checkbox.Text.GetStringWidth = function() return 300 end
+			end
+
+			return checkbox
+		end
+
+		addon.Config:EnsureWindow()
+		addon.Framework.Checkbox = realCheckbox
+
+		local raid = SwitchFor(addon, addon.L["Raid"])
+		local pets = SwitchFor(addon, addon.L["Pets"])
+		local _, _, _, raidX = raid:GetPoint(1)
+		local _, _, _, petsX = pets:GetPoint(1)
+		local _, petsTop = pets:GetPoint(2)
+		local _, raidTop = raid:GetPoint(2)
+
+		fw.not_nil(raidTop, "the row hangs off its first switch")
+		fw.eq(petsTop, raidTop, "both switches share a line")
+		assert(petsX >= raidX + raid:GetWidth() + 300 + 18, "the long label keeps its gap")
 	end)
 end)
 

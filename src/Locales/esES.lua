@@ -510,7 +510,7 @@ L:RegisterLocale("esES", function() return {
 	["Debuffs"] = "Perjuicios",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "Sustituye las auras de Blizzard en los marcos de objetivo y foco por estas.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "Sustituye los beneficios de Blizzard en los marcos de grupo y banda por estos.",
-	["Show on pets"] = "Mostrar en mascotas",
+	["Pets"] = "Mascotas",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "Muestra también estos beneficios y perjuicios en los marcos de mascota de grupo y banda.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "Sustituye los perjuicios de Blizzard en los marcos de grupo y banda por estos.",
 	["Defensives"] = "Defensivos",

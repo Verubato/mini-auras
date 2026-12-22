@@ -510,7 +510,7 @@ L:RegisterLocale("deDE", function() return {
 	["Debuffs"] = "Schwächungszauber",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "Ersetzt Blizzards Auren auf den Ziel- und Fokusfenstern durch diese.",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "Ersetzt Blizzards Stärkungszauber auf den Gruppen- und Schlachtzugsfenstern durch diese.",
-	["Show on pets"] = "Auf Begleitern anzeigen",
+	["Pets"] = "Begleiter",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "Zeigt diese Stärkungs- und Schwächungszauber auch auf den Begleiterrahmen von Gruppe und Schlachtzug.",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "Ersetzt Blizzards Schwächungszauber auf den Gruppen- und Schlachtzugsfenstern durch diese.",
 	["Defensives"] = "Defensive",

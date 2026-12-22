@@ -6511,7 +6511,7 @@ local function SecretFrame()
 	}))
 end
 
-fw.describe("Frame Auras - pet frames with Show on pets on", function()
+fw.describe("Frame Auras - pet frames with the Pets switch on", function()
 	---A raid frame showing a pet, with both rows switched on.
 	---@param index number
 	---@return table

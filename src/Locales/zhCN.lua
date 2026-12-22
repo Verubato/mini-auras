@@ -510,7 +510,7 @@ L:RegisterLocale("zhCN", function() return {
 	["Debuffs"] = "减益",
 	["Replaces Blizzard's auras on the target and focus frames with these ones."] = "用这些光环替换暴雪在目标和焦点框架上的光环。",
 	["Replaces Blizzard's buffs on the party and raid frames with these ones."] = "用这些增益替换暴雪在小队和团队框架上的增益。",
-	["Show on pets"] = "在宠物上显示",
+	["Pets"] = "宠物",
 	["Shows these buffs and debuffs on party and raid pet frames too."] = "同时在小队和团队宠物框架上显示这些增益和减益。",
 	["Replaces Blizzard's debuffs on the party and raid frames with these ones."] = "用这些减益替换暴雪在小队和团队框架上的减益。",
 	["Defensives"] = "防御",

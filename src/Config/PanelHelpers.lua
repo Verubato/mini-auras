@@ -43,6 +43,9 @@ local ENABLE_ROW = {
 		Tooltip = function() return L["Enable this module in raids."] end,
 	},
 }
+local ENABLE_ROW_COLUMNS = 5
+-- The least room for a switch's label past its text, counting the 6px the switch puts before it.
+local ENABLE_ROW_LABEL_GAP = 18
 local SPELL_ICON_SIZE = 18
 -- Every row of switches is laid on the same grid, whether it fills it or not, so a switch sits
 -- in the same place from one page to the next.
@@ -68,24 +71,23 @@ local function ColorModeText(mode)
 	return L["None"]
 end
 
----Builds the per-context enable checkboxes on one row, on the shared 5-column grid so
+---Builds the per-context enable checkboxes on one row, on a grid of at least five columns, so
 ---checkbox rows line up across pages.
 ---@param parent table
 ---@param anchor table? Frame the row hangs below; nil starts the row at the parent's top left.
 ---@param enabled table The module's Enabled table, written in place.
 ---@param tooltips table<string, string>? Per-context tooltip overrides, keyed like Enabled.
 ---@param settingsKey string? ModuleName value scoping the refresh to the module that changed.
+---@param extra table? A switch built by the caller that takes the column after the last place.
 ---@return table firstCheckbox
-function M:BuildEnableRow(parent, anchor, enabled, tooltips, settingsKey)
-	local columnWidth = mini:ColumnWidth(5, 0, 0)
-	local first
-	local column = 0
+function M:BuildEnableRow(parent, anchor, enabled, tooltips, settingsKey, extra)
+	local switches = {}
 
 	for _, entry in ipairs(ENABLE_ROW) do
 		if not entry.Available or entry.Available() then
-			column = column + 1
 			local key = entry.Key
-			local checkbox = mini:Checkbox({
+
+			switches[#switches + 1] = mini:Checkbox({
 				Parent = parent,
 				LabelText = entry.Label(),
 				Tooltip = tooltips and tooltips[key] or entry.Tooltip(),
@@ -97,20 +99,30 @@ function M:BuildEnableRow(parent, anchor, enabled, tooltips, settingsKey)
 					config:Apply(settingsKey)
 				end,
 			})
-
-			if not first then
-				first = checkbox
-
-				if anchor then
-					checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -verticalSpacing)
-				else
-					checkbox:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-				end
-			else
-				checkbox:SetPoint("LEFT", parent, "LEFT", columnWidth * (column - 1), 0)
-				checkbox:SetPoint("TOP", first, "TOP", 0, 0)
-			end
 		end
+	end
+
+	switches[#switches + 1] = extra
+
+	local columnWidth = mini:ColumnWidth(math.max(ENABLE_ROW_COLUMNS, #switches), 0, 0)
+	local first = switches[1]
+	local previousEnd = 0
+
+	for index, checkbox in ipairs(switches) do
+		-- Six columns are too narrow for the longest translated labels.
+		local x = math.max(columnWidth * (index - 1), previousEnd)
+
+		if index > 1 then
+			checkbox:SetPoint("LEFT", parent, "LEFT", x, 0)
+			checkbox:SetPoint("TOP", first, "TOP", 0, 0)
+		elseif anchor then
+			checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -verticalSpacing)
+		else
+			checkbox:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+		end
+
+		local label = mini.GUI.GetCheckboxLabel(checkbox)
+		previousEnd = x + checkbox:GetWidth() + (label and label:GetStringWidth() or 0) + ENABLE_ROW_LABEL_GAP
 	end
 
 	return first
