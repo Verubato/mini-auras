@@ -3,7 +3,9 @@ local _, addon = ...
 local mini = addon.Framework
 local moduleUtil = addon.Utils.ModuleUtil
 local moduleName = addon.Utils.ModuleName
+local units = addon.Utils.UnitUtil
 local eventGate = addon.Core.EventGate
+local unitStatePoller = addon.Core.UnitStatePoller
 local auraContainerDisplay = addon.Core.AuraContainerDisplay
 local auraFilters = addon.Core.AuraFilters
 local iconSlotContainer = addon.Core.IconSlotContainer
@@ -14,20 +16,30 @@ local pixels = addon.Core.Pixels
 local testSpells = addon.Core.TestSpells
 local spells = addon.Modules.FrameAuras.Spells
 
--- Stands in for Blizzard's own aura rows on the target and focus frames. Buffs take the first
--- row and debuffs the second, with the debuffs moving up when the target has no buffs.
+-- Stands in for Blizzard's own aura rows on the target and focus frames. Like Blizzard's, a friend
+-- has its buffs nearest the frame and anyone else has its debuffs there.
 
 local DEBUFF_GROUP = "TargetDebuffs"
+local OTHER_DEBUFF_GROUP = "TargetOtherDebuffs"
 -- Buttons cannot be restyled in combat, so the glow is fixed per group and only the budget moves.
--- Exactly one of the two is open at a time, which keeps the row to one icon cap.
+-- Only one side is open at a time, which keeps a buff from drawing twice.
 local FRIEND_BUFF_GROUP = "TargetFriendBuffs"
+local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
 local ENEMY_BUFF_GROUP = "TargetEnemyBuffs"
-local DEBUFF_FILTER = "HARMFUL"
-local BUFF_FILTER = "HELPFUL"
+local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
+local OTHER_GROUPS = { OTHER_DEBUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
+-- Opposites, so an aura lands in one of a pair as long as the engine can tell who cast it.
+local MY_DEBUFF_FILTER = "HARMFUL|PLAYER"
+local OTHER_DEBUFF_FILTER = "HARMFUL|!PLAYER"
+local MY_BUFF_FILTER = "HELPFUL|PLAYER"
+local OTHER_BUFF_FILTER = "HELPFUL|!PLAYER"
+local ALL_BUFF_FILTER = "HELPFUL"
+local ALL_DEBUFF_FILTER = "HARMFUL"
 -- What counts as a buff worth seeing on a target: anything the fight could plausibly turn on. Past
 -- this it is a raid buff, a flask, or some other thing that is simply always there.
 local SHORT_BUFF_SECONDS = 2 * 60
 local ICON_SPACING = 2
+local ROW_GAP = 6
 -- Rows below the frame wrap downwards, and rows above it wrap upwards.
 local ROW_GROW = "RIGHT"
 local MIRRORED_ROW_GROW = "RIGHT_UP"
@@ -44,12 +56,13 @@ local CASTBAR_Y = -5
 local CASTBAR_STOCK_Y = -10
 local MASQUE_GROUP = "Target & Focus"
 -- What a profile written before a key existed falls back to.
-local DEFAULT_SIZE = 22
+local DEFAULT_SIZE = 21
+local DEFAULT_OTHER_SIZE = 17
 local DEFAULT_FONT_SCALE = 1.0
 local DEFAULT_PER_ROW = 6
-local DEFAULT_MAX_ICONS = 6
+local DEFAULT_MAX_ICONS = 16
 local DEFAULT_TOT_ROW_WIDTH = 101
--- A 22 pixel icon leaves a count of eight points at the shared ratio.
+-- A 21 pixel icon leaves a count of eight points at the shared ratio.
 local STACK_COEFFICIENT = 0.4
 local DEFAULT_PURGE_COLOR = { R = 0.35, G = 0.7, B = 1 }
 -- The two frames this stands in for, by the global the client publishes them under.
@@ -75,6 +88,8 @@ local hostsByFrame = {}
 ---@type EventGate?
 local watcher
 local eventsFrame
+---@type UnitStatePollerSubscriber?
+local stateSub
 -- Which hosts' own containers have been taken over, by frame. Only one that was suppressed is ever
 -- handed back, so a profile that never switched the rows on leaves the client alone.
 local suppressed = {}
@@ -154,6 +169,22 @@ local function IsFriendly(unit)
 	return false
 end
 
+---Whether the unit is the player, with an answer the client keeps secret counting as no.
+---@param unit string
+---@return boolean
+local function IsPlayer(unit)
+	local same = UnitIsUnit("player", unit)
+
+	return not mini:IsSecret(same) and same == true
+end
+
+---Whether the buffs sit nearest the frame. An empty frame orders its rows as an enemy would.
+---@param host table
+---@return boolean
+local function LeadsWithBuffs(host)
+	return units:Exists(host.Unit) and IsFriendly(host.Unit) == true
+end
+
 ---The filters one host's two rows currently want. Fresh tables every time, because the engine keeps
 ---whatever reference it is handed and these change with the target.
 ---
@@ -175,6 +206,8 @@ local function Candidates(host)
 	-- Kept so a flags change can tell whether the unit actually moved sides.
 	host.Friendly = friendly
 	host.MapAllowed = mapAllowed
+	host.IsPlayer = IsPlayer(host.Unit)
+	host.Visible = units:IsVisible(host.Unit)
 
 	-- The engine honours a spell-id map for a helpful aura on an assistable unit and rejects every
 	-- buff elsewhere, so an enemy target keeps its whole buff row.
@@ -246,6 +279,12 @@ local function HidesBuffNumbers()
 	return buffs ~= nil and buffs.EnableNumbers == false
 end
 
+---@param options TargetFocusAurasModuleOptions
+---@return number mine, number others
+local function IconSizes(options)
+	return options.Size or DEFAULT_SIZE, options.OtherSize or DEFAULT_OTHER_SIZE
+end
+
 ---Icons per line, narrowed while the target of target frame takes the space beside the rows.
 ---@param frame table
 ---@param options table
@@ -264,8 +303,9 @@ local function PerLine(frame, options)
 		width = DEFAULT_TOT_ROW_WIDTH
 	end
 
-	local size = options.Size or DEFAULT_SIZE
-	local fits = math.floor((width + ICON_SPACING) / (size + ICON_SPACING))
+	-- A line can be all one size, so the larger one decides what is sure to fit.
+	local widest = math.max(IconSizes(options))
+	local fits = math.floor((width + ICON_SPACING) / (widest + ICON_SPACING))
 
 	return math.max(1, math.min(perRow, fits))
 end
@@ -295,6 +335,14 @@ local function RowPlacement(frame)
 	return true, offsetY
 end
 
+---The colour the purge highlight is tinted with, or nil for the game's own gold.
+---@return table?
+local function PurgeTint()
+	local options = Options()
+
+	return options and options.PurgeCustomColor == true and purgeColorScratch or nil
+end
+
 ---@param forBuffs boolean?
 ---@return AuraDisplayStyle
 local function BuildStyle(forBuffs)
@@ -309,11 +357,14 @@ local function BuildStyle(forBuffs)
 		dispelTypes = enemyDispels:Get()
 		style.HideNumbers = HidesBuffNumbers()
 		style.GlowDispelTypes = dispelTypes
-		style.StealableColor = purgeColorScratch
+		style.PurgeArt = true
+		style.StealableColor = PurgeTint()
+	else
+		-- The client rings every debuff on these frames, a typeless one in red.
+		style.ColorByDispelType = true
+		style.BorderWithoutDispelType = true
 	end
 
-	-- No dispel-type colouring. Unlike the party and raid debuff row, this row carries no switch
-	-- for it.
 	return style
 end
 
@@ -325,37 +376,70 @@ local function Build(host)
 		return
 	end
 
-	local size = options.Size or DEFAULT_SIZE
+	local size, otherSize = IconSizes(options)
+	local otherScale = otherSize / size
 	local perRow = options.PerRow or DEFAULT_PER_ROW
 	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
+	local purgeGlow = options.PurgeGlow == true
 	local buffFilters, debuffFilters = Candidates(host)
 
+	host.MyDebuffFilter = MY_DEBUFF_FILTER
 	host.Debuffs = auraContainerDisplay:New(host.Frame, host.Unit, {
-		{ Key = DEBUFF_GROUP, FilterString = DEBUFF_FILTER, MaxIcons = maxIcons, CandidateFilters = debuffFilters },
+		{
+			Key = DEBUFF_GROUP,
+			FilterString = MY_DEBUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = debuffFilters,
+		},
+		{
+			Key = OTHER_DEBUFF_GROUP,
+			FilterString = OTHER_DEBUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = debuffFilters,
+			SizeScale = otherScale,
+		},
 	}, size, ICON_SPACING, MASQUE_GROUP, {
 		Style = BuildStyle(),
+		StockIcons = true,
 		MasqueGroup = MASQUE_GROUP,
 		PerLine = perRow,
 	})
 
-	-- Both groups are declared with the full budget, since raising it later conjures no buttons.
+	host.MyBuffFilter = MY_BUFF_FILTER
 	host.Buffs = auraContainerDisplay:New(host.Frame, host.Unit, {
 		{
 			Key = FRIEND_BUFF_GROUP,
-			FilterString = BUFF_FILTER,
+			FilterString = MY_BUFF_FILTER,
 			MaxIcons = maxIcons,
 			CandidateFilters = buffFilters,
 			Glow = false,
 		},
 		{
-			Key = ENEMY_BUFF_GROUP,
-			FilterString = BUFF_FILTER,
+			Key = FRIEND_OTHER_BUFF_GROUP,
+			FilterString = OTHER_BUFF_FILTER,
 			MaxIcons = maxIcons,
 			CandidateFilters = buffFilters,
-			Glow = options.PurgeGlow == true,
+			Glow = false,
+			SizeScale = otherScale,
+		},
+		{
+			Key = ENEMY_BUFF_GROUP,
+			FilterString = MY_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = purgeGlow,
+		},
+		{
+			Key = ENEMY_OTHER_BUFF_GROUP,
+			FilterString = OTHER_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = purgeGlow,
+			SizeScale = otherScale,
 		},
 	}, size, ICON_SPACING, MASQUE_GROUP, {
 		Style = BuildStyle(true),
+		StockIcons = true,
 		MasqueGroup = MASQUE_GROUP,
 		PerLine = perRow,
 	})
@@ -481,10 +565,15 @@ local function AnchorCastBar(host)
 		return
 	end
 
-	-- Whichever debuff row is on screen. During a preview the live one is hidden and its height is
-	-- whatever it was drawing before, so following it would leave the bar over the preview.
-	local trailing = testModeActive and host.TestDebuffs and host.TestDebuffs.Frame
-		or host.Debuffs and host.Debuffs.Frame
+	-- During a preview the live row is hidden and its height is whatever it was drawing before, so
+	-- following it would leave the bar over the preview.
+	local row = host.BuffsFirst and host.Debuffs or host.Buffs
+
+	if testModeActive and host.TestDebuffs then
+		row = host.BuffsFirst and host.TestDebuffs or host.TestBuffs
+	end
+
+	local trailing = row and row.Frame
 
 	if not trailing or not WantsCastBar(host) or not CanAnchorTo(bar, trailing) then
 		RestoreCastBar(host)
@@ -547,7 +636,54 @@ local function HookCastBar(host)
 	end)
 end
 
----Moves the rows' filters and the open buff group onto whoever is on the frame now.
+---Pins the leading row to the frame's art and the other one beyond it.
+---@param host table
+---@param buffs table
+---@param debuffs table
+local function PinRows(host, buffs, debuffs)
+	local frame = host.Frame
+	local mirrored, offsetY = RowPlacement(frame)
+	local pin = growAnchors:GetFlowPin(mirrored and MIRRORED_ROW_GROW or ROW_GROW)
+	local edge = mirrored and "TOPLEFT" or "BOTTOMLEFT"
+	local leading = host.BuffsFirst and buffs or debuffs
+	local trailing = host.BuffsFirst and debuffs or buffs
+
+	-- Both let go first, because the rows may be swapping and the client refuses an anchor cycle.
+	leading:ClearAllPoints()
+	trailing:ClearAllPoints()
+
+	leading:SetPoint(pin, ArtOf(frame), edge, ROW_X, offsetY)
+	-- An empty row still leaves its gap, because its height is secret.
+	trailing:SetPoint(pin, leading, edge, 0, mirrored and ROW_GAP or -ROW_GAP)
+end
+
+---Swaps the rows over when the unit now wants the other one nearest the frame.
+---@param host table
+local function Reorder(host)
+	local buffsFirst = LeadsWithBuffs(host)
+
+	if host.BuffsFirst == buffsFirst then
+		return
+	end
+
+	host.BuffsFirst = buffsFirst
+	PinRows(host, host.Buffs.Frame, host.Debuffs.Frame)
+
+	if host.TestDebuffs then
+		PinRows(host, host.TestBuffs.Frame, host.TestDebuffs.Frame)
+	end
+
+	AnchorCastBar(host)
+end
+
+---Whether a row's candidate filters already leave it nothing but the player's own auras.
+---@param filters table?
+---@return boolean
+local function OnlyMine(filters)
+	return filters ~= nil and filters.isFromPlayerOrPlayerPet == true
+end
+
+---Moves the rows' order, filters, and open groups onto whoever is on the frame now.
 ---@param host table
 ---@param urgent boolean? Settle in combat, for a change of unit or side.
 local function Refilter(host, urgent)
@@ -555,35 +691,49 @@ local function Refilter(host, urgent)
 		return
 	end
 
+	Reorder(host)
+
 	local buffFilters, debuffFilters = Candidates(host)
 
 	local options = Options()
 	local maxIcons = options and options.MaxIcons or DEFAULT_MAX_ICONS
 	-- An unreadable side counts as an enemy.
 	local friendly = host.Friendly == true
+	local onlyMyBuffs, onlyMyDebuffs = OnlyMine(buffFilters), OnlyMine(debuffFilters)
+	-- The engine cannot tell who cast an aura on a unit out of sight, so both halves would draw it.
+	local unsplit = not host.Visible
+	-- Two sizes in your own buff row look wrong, so there one group takes every buff.
+	local allBuffs = (unsplit or host.IsPlayer) and not onlyMyBuffs
+	local allDebuffs = unsplit and not onlyMyDebuffs
+	local myBuffFilter = allBuffs and ALL_BUFF_FILTER or MY_BUFF_FILTER
+	local myDebuffFilter = allDebuffs and ALL_DEBUFF_FILTER or MY_DEBUFF_FILTER
+	local otherBuffs = (allBuffs or onlyMyBuffs) and 0 or maxIcons
+	local otherDebuffs = (allDebuffs or onlyMyDebuffs) and 0 or maxIcons
+
+	if host.MyBuffFilter ~= myBuffFilter then
+		host.MyBuffFilter = myBuffFilter
+		host.Buffs:SetFilterString(FRIEND_BUFF_GROUP, myBuffFilter)
+		host.Buffs:SetFilterString(ENEMY_BUFF_GROUP, myBuffFilter)
+	end
+
+	if host.MyDebuffFilter ~= myDebuffFilter then
+		host.MyDebuffFilter = myDebuffFilter
+		host.Debuffs:SetFilterString(DEBUFF_GROUP, myDebuffFilter)
+	end
 
 	host.Buffs:SetMaxIcons(FRIEND_BUFF_GROUP, friendly and maxIcons or 0, urgent)
+	host.Buffs:SetMaxIcons(FRIEND_OTHER_BUFF_GROUP, friendly and otherBuffs or 0, urgent)
 	host.Buffs:SetMaxIcons(ENEMY_BUFF_GROUP, friendly and 0 or maxIcons, urgent)
+	host.Buffs:SetMaxIcons(ENEMY_OTHER_BUFF_GROUP, friendly and 0 or otherBuffs, urgent)
+	host.Debuffs:SetMaxIcons(DEBUFF_GROUP, maxIcons, urgent)
+	host.Debuffs:SetMaxIcons(OTHER_DEBUFF_GROUP, otherDebuffs, urgent)
+
 	host.Buffs:SetCandidateFilters(FRIEND_BUFF_GROUP, buffFilters)
+	host.Buffs:SetCandidateFilters(FRIEND_OTHER_BUFF_GROUP, buffFilters)
 	host.Buffs:SetCandidateFilters(ENEMY_BUFF_GROUP, buffFilters)
+	host.Buffs:SetCandidateFilters(ENEMY_OTHER_BUFF_GROUP, buffFilters)
 	host.Debuffs:SetCandidateFilters(DEBUFF_GROUP, debuffFilters)
-end
-
----Pins the buff row to the frame's art and the debuff row flush beyond it. A display is only as
----tall as what it is drawing, so a target with no buffs puts its debuffs where they would have been.
----@param frame table
----@param buffs table
----@param debuffs table
-local function PinRows(frame, buffs, debuffs)
-	local mirrored, offsetY = RowPlacement(frame)
-	local pin = growAnchors:GetFlowPin(mirrored and MIRRORED_ROW_GROW or ROW_GROW)
-	local edge = mirrored and "TOPLEFT" or "BOTTOMLEFT"
-
-	buffs:ClearAllPoints()
-	buffs:SetPoint(pin, ArtOf(frame), edge, ROW_X, offsetY)
-
-	debuffs:ClearAllPoints()
-	debuffs:SetPoint(pin, buffs, edge, 0, 0)
+	host.Debuffs:SetCandidateFilters(OTHER_DEBUFF_GROUP, debuffFilters)
 end
 
 ---@param host table
@@ -605,7 +755,7 @@ local function AnchorRows(host)
 		end
 	end
 
-	PinRows(frame, buffs, debuffs)
+	PinRows(host, buffs, debuffs)
 end
 
 ---@param container IconSlotContainer?
@@ -618,26 +768,50 @@ local function ClearTestRow(container)
 	container.Frame:Hide()
 end
 
+---Splits a preview row between the two sizes. A container can only lead with the larger icons, so
+---those come first even when they stand for other people's.
 ---@param container IconSlotContainer
----@param previewSpells number[]
----@param size number
+---@param options TargetFocusAurasModuleOptions
 ---@param maxIcons number
+local function SizeTestRow(container, options, maxIcons)
+	local size, otherSize = IconSizes(options)
+	local mine = math.ceil(maxIcons / 2)
+	local leading = size >= otherSize and mine or maxIcons - mine
+
+	-- A budget of one leaves other people's auras nothing to lead with.
+	if leading == 0 then
+		otherSize = size
+	end
+
+	container:SetIconSize(math.min(size, otherSize))
+	container:SetLeadScale(math.max(size, otherSize) / math.min(size, otherSize), leading)
+end
+
+---@param container IconSlotContainer
+---@param options TargetFocusAurasModuleOptions
 ---@param perRow number
----@param hideNumbers boolean?
----@param litSpells number[]? Drawn lit over part of the row. Nil draws the row plain.
----@param litColor table? The colour those icons take.
-local function FillTestRow(container, previewSpells, size, maxIcons, perRow, hideNumbers, litSpells, litColor)
+---@param forBuffs boolean?
+local function FillTestRow(container, options, perRow, forBuffs)
 	local fontScale = FontScale()
-	container:SetIconSize(size)
+	local hideNumbers = forBuffs and HidesBuffNumbers()
+	-- The whole budget, since the live row wraps onto a second line rather than dropping what
+	-- will not fit on the first.
+	local maxIcons = math.max(1, options.MaxIcons or DEFAULT_MAX_ICONS)
+
+	SizeTestRow(container, options, maxIcons)
 	container:SetCount(maxIcons)
 	-- The grid sizes the row to its full column width, so a budget that never reaches one line
 	-- would leave the frame wider than the icons in it.
 	container:SetColumns(math.min(perRow, maxIcons), growAnchors:FillsLeftward(ROW_GROW))
 
+	local previewSpells = forBuffs and testSpells.FrameAuras.Buffs or testSpells.FrameAuras.Debuffs
 	local nextSlot = testSpells:FillContainer(container, previewSpells, 1, {
 		ReverseCooldown = true,
 		HideNumbers = hideNumbers,
 		Glow = false,
+		ColorByDispelType = not forBuffs,
+		DispelColors = testSpells.FrameAuras.DispelColors,
+		Border = not forBuffs,
 		FontScale = fontScale,
 		Stagger = true,
 		Count = maxIcons,
@@ -645,12 +819,15 @@ local function FillTestRow(container, previewSpells, size, maxIcons, perRow, hid
 	})
 
 	-- Second in the row, so the preview does not suggest that purgeable buffs come first.
-	if litSpells then
-		testSpells:FillContainer(container, litSpells, math.min(2, maxIcons), {
+	if forBuffs and options.PurgeGlow == true then
+		purgePreviewSpells[1] = testSpells.FrameAuras.Purgeable
+
+		testSpells:FillContainer(container, purgePreviewSpells, math.min(2, maxIcons), {
 			ReverseCooldown = true,
 			HideNumbers = hideNumbers,
 			Glow = true,
-			Color = litColor,
+			PurgeArt = true,
+			Color = PurgeTint(),
 			FontScale = fontScale,
 		})
 	end
@@ -687,9 +864,7 @@ local function ApplyTestRows(host, options)
 		return
 	end
 
-	local size = options.Size or DEFAULT_SIZE
-	-- The whole budget, since the live row wraps onto a second line rather than dropping what
-	-- will not fit on the first.
+	local size = IconSizes(options)
 	local maxIcons = math.max(1, options.MaxIcons or DEFAULT_MAX_ICONS)
 	local perRow = math.max(1, PerLine(host.Frame, options))
 
@@ -699,6 +874,8 @@ local function ApplyTestRows(host, options)
 			MASQUE_GROUP)
 		host.TestBuffs = iconSlotContainer:New(host.Frame, maxIcons, size, ICON_SPACING, MASQUE_GROUP, nil,
 			MASQUE_GROUP)
+		host.TestDebuffs:SetStockIcons()
+		host.TestBuffs:SetStockIcons()
 	end
 
 	-- A wrapped line carries on away from the frame.
@@ -712,16 +889,8 @@ local function ApplyTestRows(host, options)
 		end
 	end
 
-	local lit
-
-	if options.PurgeGlow == true then
-		purgePreviewSpells[1] = testSpells.FrameAuras.Purgeable
-		lit = purgePreviewSpells
-	end
-
-	FillTestRow(host.TestDebuffs, testSpells.FrameAuras.Debuffs, size, maxIcons, perRow)
-	FillTestRow(host.TestBuffs, testSpells.FrameAuras.Buffs, size, maxIcons, perRow, HidesBuffNumbers(),
-		lit, purgeColorScratch)
+	FillTestRow(host.TestDebuffs, options, perRow)
+	FillTestRow(host.TestBuffs, options, perRow, true)
 
 	local frame = host.Frame
 	local debuffs = host.TestDebuffs.Frame
@@ -730,7 +899,7 @@ local function ApplyTestRows(host, options)
 	ParentTestRow(debuffs, frame)
 	ParentTestRow(buffs, frame)
 
-	PinRows(frame, buffs, debuffs)
+	PinRows(host, buffs, debuffs)
 
 	debuffs:Show()
 	buffs:Show()
@@ -802,7 +971,8 @@ local function Apply(host)
 	end
 
 	SuppressBlizzardAuras(host)
-	-- The preview row and the live one take the same colour, and both are reached from this pass.
+	-- The preview reads both of these too, so they have to be settled before it draws.
+	host.BuffsFirst = LeadsWithBuffs(host)
 	moduleUtil:FillColor(purgeColorScratch, options.PurgeColor, DEFAULT_PURGE_COLOR)
 	ApplyTestRows(host, options)
 
@@ -814,20 +984,20 @@ local function Apply(host)
 		Build(host)
 	end
 
-	local size = options.Size or DEFAULT_SIZE
-	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
+	local size, otherSize = IconSizes(options)
 
 	ShapeRows(host, options)
 	rowScratch[1], rowScratch[2] = host.Debuffs, host.Buffs
 
 	for _, display in ipairs(rowScratch) do
+		display:SetGroupSizeScale(OTHER_GROUPS, otherSize / size, true)
 		display:ApplyConfig(size, ICON_SPACING, BuildStyle(display == host.Buffs))
 		-- The live rows go dark for the preview, or the two would sit on top of each other.
 		display:SetShown(active and not testModeActive)
 	end
 
-	host.Debuffs:SetMaxIcons(DEBUFF_GROUP, maxIcons)
 	host.Buffs:SetGroupGlow(ENEMY_BUFF_GROUP, options.PurgeGlow == true)
+	host.Buffs:SetGroupGlow(ENEMY_OTHER_BUFF_GROUP, options.PurgeGlow == true)
 	AnchorRows(host)
 	Refilter(host)
 	HookLayout(host)
@@ -841,11 +1011,14 @@ local function ApplyToAll()
 	end
 end
 
----Whether the host's unit now answers either side question differently from its last refilter.
+---Whether the host's unit now answers any question the filters rest on differently from its last
+---refilter.
 ---@param host table
 ---@return boolean
 local function SideChanged(host)
 	return IsFriendly(host.Unit) ~= host.Friendly
+		or IsPlayer(host.Unit) ~= host.IsPlayer
+		or units:IsVisible(host.Unit) ~= host.Visible
 		or auraFilters:CanFilterBySpellId(host.Unit, true) ~= host.MapAllowed
 end
 
@@ -861,10 +1034,48 @@ local function RefreshDispelTypes()
 		return
 	end
 
+	local size = IconSizes(options)
+
 	for _, host in ipairs(hosts) do
 		if host.Buffs then
-			host.Buffs:ApplyConfig(options.Size or DEFAULT_SIZE, ICON_SPACING, BuildStyle(true))
+			host.Buffs:ApplyConfig(size, ICON_SPACING, BuildStyle(true))
 		end
+	end
+end
+
+---Moves the rows onto the unit as it is now, in combat too.
+---@param host table
+local function Reread(host)
+	-- The refresh is what makes the display re-read the unit, so its filters have to be in place
+	-- first.
+	Refilter(host, true)
+	host.Debuffs:RequestRefresh()
+	host.Buffs:RequestRefresh()
+end
+
+---A unit walking in or out of sight has no event.
+local function WatchUnitStates()
+	if not active then
+		if stateSub then
+			stateSub:ClearAll()
+		end
+
+		return
+	end
+
+	stateSub = stateSub or unitStatePoller:Register(function()
+		return active
+	end, function(unitToken)
+		for _, host in ipairs(hosts) do
+			-- The poller also reports a change of target, which its event has already dealt with.
+			if host.Unit == unitToken and host.Debuffs and SideChanged(host) then
+				Reread(host)
+			end
+		end
+	end)
+
+	for _, host in ipairs(hosts) do
+		stateSub:Seed(host.Unit)
 	end
 end
 
@@ -892,11 +1103,7 @@ local function Watcher()
 					and (host.Unit == unit or unit == "player") and SideChanged(host))
 
 			if (moved or host.Event == event) and host.Debuffs then
-				-- The refresh is what makes the display re-read the unit, so the new target's
-				-- filters have to be in place first.
-				Refilter(host, true)
-				host.Debuffs:RequestRefresh()
-				host.Buffs:RequestRefresh()
+				Reread(host)
 
 				if not moved then
 					AnchorCastBar(host)
@@ -934,6 +1141,7 @@ function M:Refresh()
 	DiscoverHosts()
 	Watcher():SetActive(active)
 	ApplyToAll()
+	WatchUnitStates()
 
 	if not active then
 		for _, host in ipairs(hosts) do

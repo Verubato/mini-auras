@@ -26,13 +26,20 @@ local function StealColorMap(r, g, b)
 	return map
 end
 
+---The style a button's glow wears.
+---@param style AuraDisplayStyle
+---@return string
+function M:GlowStyleName(style)
+	return style.PurgeArt and glowStyles.PurgeName or style.GlowStyleName or glowStyles.DefaultName
+end
+
 ---Only re-skins when the style actually changed, since this runs per button on every restyle.
 ---@param widgets table
 ---@param styleName string
 local function SkinGlow(widgets, styleName)
 	if widgets.GlowStyle ~= styleName then
 		widgets.GlowStyle = styleName
-		glowStyles:ApplySpec(widgets.Glow, glowStyles.Specs[styleName])
+		glowStyles:ApplySpec(widgets.Glow, glowStyles:GetSpec(styleName))
 	end
 end
 
@@ -43,7 +50,7 @@ end
 ---@param size number
 function M:ApplyGlowStyle(widgets, button, styleName, size)
 	local glow = widgets.Glow
-	local spec = glowStyles.Specs[styleName]
+	local spec = glowStyles:GetSpec(styleName)
 
 	SkinGlow(widgets, styleName)
 
@@ -178,9 +185,9 @@ function M:ApplyDispelTextures(instance, button, widgets)
 	local typeSet, typeStyle, typeAsset
 	if style.GlowDispelTypes and widgets.Glow and M:GlowWanted(instance, widgets) then
 		typeSet = style.GlowDispelTypes
-		typeStyle = style.GlowStyleName or glowStyles.DefaultName
+		typeStyle = M:GlowStyleName(style)
 
-		local spec = glowStyles.Specs[typeStyle]
+		local spec = glowStyles:GetSpec(typeStyle)
 		typeAsset = spec.Atlas or spec.Texture
 		wantGlowTint = false
 	end
@@ -224,7 +231,7 @@ function M:ApplyDispelTextures(instance, button, widgets)
 	-- The engine may have left the glow with no asset, so it has to be skinned again.
 	if widgets.DispelTypeSet and not typeSet then
 		widgets.GlowStyle = nil
-		SkinGlow(widgets, style.GlowStyleName or glowStyles.DefaultName)
+		SkinGlow(widgets, M:GlowStyleName(style))
 	end
 	widgets.DispelTypeSet = typeSet
 	widgets.DispelTypeAsset = typeAsset
@@ -254,8 +261,8 @@ function M:ApplyDispelTextures(instance, button, widgets)
 	if typeSet then
 		-- Skinned first, or StyleGlow would later put the asset back over the one the engine chose.
 		SkinGlow(widgets, typeStyle)
-		-- The art is gold, which would muddy the chosen colour.
-		widgets.Glow.Texture:SetDesaturated(true)
+		-- The art is gold, which would muddy a chosen colour.
+		widgets.Glow.Texture:SetDesaturated(not style.PurgeArt or stealR ~= nil)
 
 		local assets, colors = DispelTypeMaps(typeSet, typeAsset, stealR, stealG, stealB)
 

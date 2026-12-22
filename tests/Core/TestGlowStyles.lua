@@ -134,6 +134,15 @@ fw.describe("GlowStyles", function()
 		assert(frame.TexturePath == nil, "and no file path with it")
 	end)
 
+	fw.it("keeps the purge highlight out of the player's choices", function()
+		local spec = assert(glowStyles:GetSpec(glowStyles.PurgeName), "it has a spec")
+
+		assert(spec.Texture and spec.BlendMode == "ADD", "the game adds it over the icon")
+		fw.is_nil(glowStyles.Specs[glowStyles.PurgeName], "but the catalog does not list it")
+		fw.eq(glowStyles:ResolveName(glowStyles.PurgeName), glowStyles.DefaultName, "nor can one be saved")
+		assert(not ReadPanel():find(glowStyles.PurgeName, 1, true), "and the panel does not offer it")
+	end)
+
 	fw.it("offers every style on the aura-container dropdown", function()
 		-- The catalog holds exactly the styles the 12.1 path can draw, so anything added to it and
 		-- left out of the panel is a style nobody can pick.

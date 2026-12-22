@@ -64,7 +64,7 @@ M.Nameplates = {
 
 ---The party and raid frame rows, and the target and focus rows, whose plain icons take bare spell
 ---ids. A bare id can't carry a dispel tint itself, so Debuffs' entries take theirs from the
----sibling DispelColors map, read only by the row with a switch for it.
+---sibling DispelColors map, read only by the rows that ring their debuffs.
 -- The frame aura rows can each let a flagged category back in, and the preview has to show that:
 -- a row with crowd control switched on wants a stun in it, and the same row with it off wants
 -- something ordinary in that slot instead. So the plain spells and the category stand-ins are
@@ -214,8 +214,8 @@ end
 ---@param spells table[]|number[] TestSpell entries, or bare spell ids.
 ---@param startSlot number First slot to write (after a kick icon, for the modules that show one).
 ---@param options table Styling and limits:
---- ReverseCooldown/HideIcon/HideSwipe/HideNumbers/ShowNumbers/Glow/FontScale passed through
---- to SetSlot;
+--- ReverseCooldown/HideIcon/HideSwipe/HideNumbers/ShowNumbers/Glow/PurgeArt/FontScale passed
+--- through to SetSlot;
 --- Color tints every icon; ColorByDispelType tints each with its spell's DispelColor instead, or
 --- with DispelColors[spellId] for a bare id, or round DispelPalette by slot for a spell in neither;
 --- TextColor tints the countdown and any stand-in count, replacing the global colour-by-time
@@ -297,6 +297,7 @@ function M:FillContainer(container, spells, startSlot, options)
 				HideNumbers = options.HideNumbers,
 				ShowNumbers = options.ShowNumbers,
 				Glow = options.Glow,
+				PurgeArt = options.PurgeArt,
 				Color = color,
 				BorderColor = dispelColor,
 				TextColor = options.TextColor,

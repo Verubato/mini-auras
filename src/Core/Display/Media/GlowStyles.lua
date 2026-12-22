@@ -60,11 +60,30 @@ M.Specs = {
 
 M.DefaultName = "Slot Glow"
 
+-- The game's own highlight for a purgeable buff. Kept out of Specs because the player picks a glow
+-- type from those.
+M.PurgeName = "Purge Highlight"
+
+local PURGE_SPEC = {
+	Texture = "Interface\\TargetingFrame\\UI-TargetingFrame-Stealable",
+	BlendMode = "ADD",
+	Desaturated = false,
+	-- The game draws it 24 pixels wide over a 17 pixel icon.
+	PaddingFactor = (24 / 17 - 1) / 2,
+}
+
 ---The catalog name for a saved db.GlowType, falling back to the default for a style that is gone.
 ---@param saved string?
 ---@return string
 function M:ResolveName(saved)
 	return (saved and M.Specs[saved]) and saved or M.DefaultName
+end
+
+---The spec behind a style name, the purge highlight's included.
+---@param name string
+---@return table?
+function M:GetSpec(name)
+	return name == M.PurgeName and PURGE_SPEC or M.Specs[name]
 end
 
 ---Builds an unskinned glow overlay: a child frame carrying an OVERLAY texture. Skin it with
@@ -84,7 +103,7 @@ end
 
 ---Skins a glow frame with a spec's asset.
 ---@param glowFrame table A frame from BuildGlowFrame.
----@param spec table An entry of M.Specs.
+---@param spec table A spec from GetSpec.
 function M:ApplySpec(glowFrame, spec)
 	if spec.Atlas then
 		glowFrame.Texture:SetAtlas(spec.Atlas)

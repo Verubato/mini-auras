@@ -238,7 +238,8 @@ category on or off, applies in combat as normal.
 
 ### Glow Type (global, under Misc)
 
-One glow style for the whole addon, default **Slot Glow**. Since 5.20.0 the full list is just
+One glow style for the whole addon, default **Slot Glow**. The one exception is the purge glow on
+Target & Focus, which always uses the game's own highlight. Since 5.20.0 the full list is just
 **Slot Glow** and **Static Pixel Border**, and the settings page says so under the dropdown.
 
 - The animated styles (Rotation Assist Clockwise and Anti-clockwise, Ants, Twins, Mirror,
@@ -872,8 +873,20 @@ sub-group is called "Frame Auras".
 
 ## Target & Focus
 
-Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. Buffs
-take the first row and debuffs the second, with the debuffs moving up when the unit has no buffs.
+Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. Its
+icons are square and keep the silver border in the spell art, like Blizzard's, whatever **Zoom
+Icons** is set to. Every debuff is ringed in the game's colour for its dispel type, and one with no
+type, such as Weakened Soul, in red. There is no switch for the ring, and buffs have none.
+
+On an enemy the debuffs come first, nearest the frame, and the buffs after them. On a friendly unit
+the buffs come first. This is the order Blizzard's own frames use, and it follows the unit as you
+switch target or a duel starts. A small gap separates the two rows. When the first row is empty the
+second moves up to take its place, a few pixels further from the frame. In each row the auras cast
+by you, your pet, or your vehicle come first at **My aura size**, and everyone else's follow at
+**Other aura size**. When the unit is you, all of its buffs use **My aura size**. Its debuffs still
+use both sizes. While a unit is too far away for the game to say who cast its auras, such as a party
+member in another zone, both rows use My aura size alone.
+
 The cast bar moves below these rows once the game allows it, which is after it has first hung the
 bar under its own auras. A bar another addon has placed stays where it is. While target of target
 shows, the rows wrap sooner to stay clear of it, and the cast bar only moves if the game would have
@@ -885,23 +898,34 @@ mouse, so an empty spot under the frame can show a tooltip for a buff the filter
 - **Enable in** - World, Arena, Battlegrounds, Dungeons, and Raids, **all off** by default. It is
   its own module, so it works with every Frame Auras part switched off. Test mode previews the rows
   once at least one place is ticked, wherever you are standing.
-- Icon size 12-40 px (default 22), max icons 1-12 for each row (default 6), icons per row 1-12
-  (default 6), and font scale 0.5-2.0 (default 1.0).
-- **Filtered** (on) - on a friendly unit, show only the buffs ticked on the Spells tab under
+- **My aura size** 12-40 px (default 21) and **Other aura size** 12-40 px (default 17). A size saved
+  before there were two is kept as My aura size.
+- **Max icons** 1-32 (default 16) - counts your auras and other people's separately, in each row. At
+  16, a row can hold 16 of yours and 16 of theirs.
+- **Icons per row** 1-12 (default 6) - a line is as wide as that many of the larger icons it can
+  show, so it can hold more of the smaller ones. The Test mode preview always wraps at this number.
+- **Font Scale** 0.5-2.0 (default 1.0).
+- **Filtered** (off) - on a friendly unit, show only the buffs ticked on the Spells tab under
   Frame Auras.
   An enemy shows all of its buffs.
-- **Only short buffs** (on) - hides buffs that run longer than two minutes.
-- **My buffs** (on) - on a unit you can help, only the buffs you cast yourself.
-- **My debuffs** (on) - on a unit you cannot help, only the debuffs you applied yourself.
+- **Only short buffs** (off) - hides buffs that run longer than two minutes.
+- **My buffs** (off) - on a unit you can help, only the buffs you cast yourself.
+- **My debuffs** (off) - on a unit you cannot help, only the debuffs you applied yourself.
 - **Show buff numbers** (on) - the countdown text on the buffs. Debuffs always show theirs. The
   global **Disable Numbers** in Misc still takes the text off everywhere.
-- **Purge glow** (on) plus a **Glow colour** (light blue, 0.35/0.7/1) - lights up the buffs on an
-  enemy that you can take off. It goes by the dispel spells your character or pet knows (such as
-  Dispel Magic, Purge, Spellsteal, Devour Magic, Soothe, or Tranquilizing Shot) and the buff's
-  dispel type, not by the game's stealable highlight. A friendly unit's buffs never glow.
+- **Purge glow** (on) - lights up the buffs on an enemy that you can take off, with the game's own
+  gold highlight. The **Glow Type** in Misc does not change it. It goes by the dispel spells your
+  character or pet knows (such as Dispel Magic, Purge, Spellsteal, Devour Magic, Soothe, or
+  Tranquilizing Shot) and the buff's dispel type, not by the game's own stealable check. A friendly
+  unit's buffs never glow.
+- **Custom glow colour** (off) - tints that highlight with **Glow colour** (light blue, 0.35/0.7/1)
+  in place of the gold. The colour swatch only shows while this is on. A colour picked before this
+  switch existed is kept but not used until it is turned on.
 
-**Test mode.** The preview is a row of stand-in icons drawn where the live rows are, with one
-buff lit to show the purge glow. The Masque sub-group is called "Target & Focus".
+**Test mode.** The preview is two rows of stand-in icons drawn where the live rows are, with the
+debuffs ringed and one buff lit to show the purge glow. They stand in the order the unit on the
+frame would have, and in the enemy order when there is none. Each row draws Max icons in all, half
+at each size, with the larger size first. The Masque sub-group is called "Target & Focus".
 
 ---
 

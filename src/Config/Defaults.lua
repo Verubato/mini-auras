@@ -3,7 +3,7 @@ local _, addon = ...
 
 ---@class Db
 local dbDefaults = {
-	Version = 89,
+	Version = 90,
 	Profiles = {},
 	ActiveProfile = "Default",
 	AutoSwitch = {},
@@ -788,20 +788,24 @@ local dbDefaults = {
 				Dungeons = false,
 				Raid = false,
 			},
-			-- Pixels rather than a share of the frame, which is a fixed size here.
-			Size = 22,
-			MaxIcons = 6,
+			-- Your own auras are the larger ones, as they are on the game's own frames.
+			Size = 21,
+			OtherSize = 17,
+			MaxIcons = 16,
 			PerRow = 6,
 			FontScale = 1.0,
+			-- Every filter is off to start with, so switching this on hides nothing the game showed.
 			-- The engine skips a spell-id map on a unit you cannot assist.
-			Filtered = true,
-			ShortBuffsOnly = true,
+			Filtered = false,
+			ShortBuffsOnly = false,
 			-- Each only bites where it means anything: your own buffs on a unit you can help,
 			-- your own debuffs on one you cannot. An enemy still shows the buffs worth purging.
-			MyBuffs = true,
-			MyDebuffs = true,
+			MyBuffs = false,
+			MyDebuffs = false,
 			-- Costs nothing to leave on, since a class with no purge never lights an icon up.
 			PurgeGlow = true,
+			-- PurgeColor is only used while this is on.
+			PurgeCustomColor = false,
 			PurgeColor = { R = 0.35, G = 0.7, B = 1 },
 			-- The countdown text on the buff row. Debuffs have no switch.
 			Buffs = { EnableNumbers = true },

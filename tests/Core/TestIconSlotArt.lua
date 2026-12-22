@@ -121,3 +121,32 @@ fw.describe("IconSlotContainer - an atlas over the icon", function()
 		assert(not layer.AtlasIcon:IsShown(), "nothing of it left over the next icon")
 	end)
 end)
+
+fw.describe("IconSlotContainer - stock icons", function()
+	fw.it("puts the purge highlight away once the slot takes the configured glow", function()
+		local container, layer = SlotWith({ Texture = ICON, Glow = true, PurgeArt = true })
+		local purge = assert(layer.Frame["_StaticGlow_Purge Highlight"], "the slot built it")
+
+		assert(purge:IsShown(), "it is up")
+		fw.is_nil(layer.Frame["_StaticGlow_Slot Glow"], "in place of the configured glow")
+
+		container:SetSlot(1, { Texture = ICON, Glow = true })
+
+		local configured = assert(layer.Frame["_StaticGlow_Slot Glow"], "the configured glow")
+
+		assert(configured:IsShown() and not purge:IsShown(), "only the configured one is left")
+		fw.eq(configured.Texture._lastArgs.SetBlendMode[1], "BLEND")
+	end)
+
+	fw.it("draws them whole and square, even under a ring", function()
+		local container = NewSlotContainer()
+		container:SetStockIcons()
+		container:SetSlot(1, { Texture = ICON, Color = { r = 1, g = 1, b = 1, a = 1 } })
+
+		local layer = container.Slots[1].Container
+
+		fw.eq(table.concat(layer.Icon._lastArgs.SetTexCoord, ","), "0,1,0,1",
+			"the silver frame in the art stays on")
+		assert(layer.CornersRounded == false, "a trimmed corner cuts into the silver frame")
+	end)
+end)

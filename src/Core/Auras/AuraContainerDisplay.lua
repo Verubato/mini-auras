@@ -26,6 +26,8 @@ local DEFAULT_GLOW_STYLE = glowStyles.DefaultName
 -- Refilled per Configure, so the icon zoom option reaches displays built after it changed. Every
 -- display without its own crop reads this same one.
 local defaultIconTexCoord = {}
+-- The whole texture, silver frame included.
+local STOCK_ICON_TEX_COORD = { 0, 1, 0, 1 }
 
 -- The style fields StoreStyle copies verbatim from a caller's table. Drives the compare in
 -- StyleDiffersFromStored, the copy in StoreStyle, the clear in GetStyleScratch and the concat in
@@ -46,6 +48,7 @@ local STYLE_FIELDS = {
 	"Glow",
 	"GlowStealableOnly",
 	"GlowDispelTypes",
+	"PurgeArt",
 	"FontScale",
 	"ShowTooltips",
 	"Pandemic",
@@ -951,7 +954,7 @@ local function StyleGlow(instance, button, widgets, size)
 	local style = instance.Style
 
 	if auraButtonPaint:GlowWanted(instance, widgets) then
-		auraButtonPaint:ApplyGlowStyle(widgets, button, style.GlowStyleName or DEFAULT_GLOW_STYLE, size)
+		auraButtonPaint:ApplyGlowStyle(widgets, button, auraButtonPaint:GlowStyleName(style), size)
 		glow:Show()
 	else
 		glow:Hide()
@@ -965,7 +968,7 @@ local function StyleGlow(instance, button, widgets, size)
 	-- fill by design.
 	local ringed = style.Glow == true or instance.GroupGlow == true
 		or style.Border == true or auraButtonPaint:DispelColorWanted(instance, widgets)
-	local rounded = ringed and not widgets.Bar
+	local rounded = ringed and not widgets.Bar and not instance.StockIcons
 	if widgets.CornersRounded ~= rounded and widgets.Icon and not instance.IconMask then
 		widgets.CornersRounded = rounded
 		widgets.CornerMask = glowStyles:SetIconCorners(button, widgets.Icon, widgets.Cooldown,
@@ -1701,7 +1704,9 @@ function M:New(parent, unit, groups, size, spacing, moduleName, options)
 	instance.RestylePending = false
 	defaultIconTexCoord[1], defaultIconTexCoord[2], defaultIconTexCoord[3], defaultIconTexCoord[4] =
 		iconUtil:TexCoord()
-	instance.IconTexCoord = options.IconTexCoord or defaultIconTexCoord
+	instance.StockIcons = options.StockIcons == true
+	instance.IconTexCoord = options.IconTexCoord or (instance.StockIcons and STOCK_ICON_TEX_COORD)
+		or defaultIconTexCoord
 	instance.IconMask = options.IconMask
 	instance.Minimal = options.Minimal == true
 	instance.Label = options.Label
@@ -2204,7 +2209,8 @@ end
 ---layout never gets ahead of the buttons.
 ---@param groupKeys string[]
 ---@param scale number?
-function M:SetGroupSizeScale(groupKeys, scale)
+---@param held boolean? Leave the restyle to an ApplyConfig that follows, so the buttons take it once.
+function M:SetGroupSizeScale(groupKeys, scale, held)
 	local changed = false
 
 	for _, groupKey in ipairs(groupKeys) do
@@ -2225,7 +2231,9 @@ function M:SetGroupSizeScale(groupKeys, scale)
 		end
 	end
 
-	if changed then
+	if changed and held then
+		SetRestylePending(self, true)
+	elseif changed then
 		self:RestyleButtons()
 	end
 end
@@ -2574,6 +2582,8 @@ end
 ---StealableColor. Ignored on a client without the engine's stealable filter.
 ---@field GlowDispelTypes table<string, boolean>? Narrow the glow to helpful auras of these dispel
 ---types, in StealableColor. Compared by reference, so a changed set has to be a new table.
+---@field PurgeArt boolean? Draw the glow with the game's own purge highlight in place of the
+---configured glow type. It keeps its own gold while StealableColor is unset.
 ---@field StealableColor number[]? {r, g, b} the narrowed glow takes. Copied component-wise
 ---like GlowColor, so callers may pass a reused scratch.
 ---@field LabelFontSize number? Text size for a Label display's fontstrings (default 20). Resolved
@@ -2647,6 +2657,8 @@ end
 ---@class AuraDisplayOptions
 ---@field IconTexCoord number[]? {left, right, top, bottom} crop applied to every icon.
 ---@field IconMask table? MaskTexture applied to every icon, and to the cooldown swipe.
+---@field StockIcons boolean? Draw the art whole and square, silver frame included, the way the
+---game's own aura buttons do. Overrides the icon zoom option.
 ---@field Minimal boolean? Skip the dispel border and the glow frame.
 ---@field Label string? Render every button as this text and nothing else, no icon, cooldown or
 ---chrome. The engine shows the button while a matching aura is present, so the text works as a
@@ -2700,6 +2712,7 @@ end
 ---@field RestylePending boolean
 ---@field IconTexCoord number[]?
 ---@field IconMask table?
+---@field StockIcons boolean
 ---@field Minimal boolean
 ---@field Label string?
 ---@field Bar boolean

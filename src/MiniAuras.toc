@@ -170,6 +170,7 @@ Config\Migrations\V86.lua
 Config\Migrations\V87.lua
 Config\Migrations\V88.lua
 Config\Migrations\V89.lua
+Config\Migrations\V90.lua
 Config\Config.lua
 Config\PanelHelpers.lua
 Config\SpellPicker.lua

@@ -21,6 +21,7 @@ local STATIC_GLOW_FIELDS = {}
 for name in pairs(glowStyles.Specs) do
 	STATIC_GLOW_FIELDS[name] = "_StaticGlow_" .. name
 end
+STATIC_GLOW_FIELDS[glowStyles.PurgeName] = "_StaticGlow_" .. glowStyles.PurgeName
 
 -- Debounce table keyed by container: one deferred ReSkin per container per frame
 local masqueReskinPending = {}
@@ -219,7 +220,7 @@ local function ScheduleMasqueReSkin(instance)
 	end)
 end
 
-local function CreateLayer(parentFrame, level, iconSize, noBorder)
+local function CreateLayer(parentFrame, level, iconSize, noBorder, stockIcons)
 	local f = CreateFrame("Frame", NextFrameName("Layer"), parentFrame)
 	f:SetAllPoints()
 
@@ -229,7 +230,11 @@ local function CreateLayer(parentFrame, level, iconSize, noBorder)
 
 	local icon = f:CreateTexture(nil, "BACKGROUND", nil, 1)
 	icon:SetAllPoints()
-	icon:SetTexCoord(iconUtil:TexCoord())
+	if stockIcons then
+		icon:SetTexCoord(0, 1, 0, 1)
+	else
+		icon:SetTexCoord(iconUtil:TexCoord())
+	end
 
 	local cd = CreateFrame("Cooldown", NextFrameName("Cooldown"), f, "CooldownFrameTemplate")
 	cd:SetAllPoints()
@@ -269,7 +274,7 @@ local function CreateLayer(parentFrame, level, iconSize, noBorder)
 	return { Frame = f, Border = border, Icon = icon, Cooldown = cd }
 end
 
-local function EnsureContainer(slot, iconSize, group, noBorder)
+local function EnsureContainer(slot, iconSize, group, noBorder, stockIcons)
 	if slot.Container then
 		return slot.Container
 	end
@@ -277,7 +282,7 @@ local function EnsureContainer(slot, iconSize, group, noBorder)
 	-- Wrap in its own frame so its alpha does not propagate to the extra layers, which are
 	-- siblings under slot.Frame rather than descendants.
 	local slotLevel = slot.Frame:GetFrameLevel() or 0
-	slot.Container = CreateLayer(slot.Frame, slotLevel + 1, iconSize, noBorder)
+	slot.Container = CreateLayer(slot.Frame, slotLevel + 1, iconSize, noBorder, stockIcons)
 
 	if group then
 		group:AddButton(slot.Container.Frame, {
@@ -290,7 +295,7 @@ local function EnsureContainer(slot, iconSize, group, noBorder)
 end
 
 -- layerIndex is the public layer number (2, 3, ...); extra layer 1 lives at slot.ExtraLayers[1], etc.
-local function EnsureExtraLayer(slot, layerIndex, iconSize)
+local function EnsureExtraLayer(slot, layerIndex, iconSize, stockIcons)
 	local extraIdx = layerIndex - 1
 	if not slot.ExtraLayers then
 		slot.ExtraLayers = {}
@@ -303,7 +308,7 @@ local function EnsureExtraLayer(slot, layerIndex, iconSize)
 	local baseLevel = slotLevel + 1
 
 	for l = #slot.ExtraLayers + 1, extraIdx do
-		slot.ExtraLayers[l] = CreateLayer(slot.Frame, baseLevel + l * 2, iconSize)
+		slot.ExtraLayers[l] = CreateLayer(slot.Frame, baseLevel + l * 2, iconSize, nil, stockIcons)
 	end
 
 	if slot.LastExtraBaseLevel ~= baseLevel then
@@ -367,7 +372,7 @@ local function GetOrCreateStaticGlow(parent, glowType)
 	local cg = parent[field]
 
 	if not cg then
-		local spec = glowStyles.Specs[glowType]
+		local spec = glowStyles:GetSpec(glowType)
 		cg = glowStyles:BuildGlowFrame(parent, NextFrameName("StaticGlow"))
 		glowStyles:ApplySpec(cg, spec)
 		cg:Hide()
@@ -524,8 +529,13 @@ local function FillColorScratch(options)
 	end
 end
 
+---@param options IconLayerOptions
 ---@return string
-local function ResolveGlowType()
+local function ResolveGlowType(options)
+	if options.PurgeArt then
+		return glowStyles.PurgeName
+	end
+
 	local db = GetDb()
 
 	-- Aura icons render through AuraContainerDisplay, which can only use the texture-based glows
@@ -537,7 +547,7 @@ end
 ---@param layerFrame table The layer frame to update glow on
 ---@param options IconLayerOptions Options containing glow settings
 local function UpdateGlow(layerFrame, options)
-	local glowType = ResolveGlowType()
+	local glowType = ResolveGlowType(options)
 
 	if not options.Glow then
 		StopLCGGlowsExcept(layerFrame, nil)
@@ -575,6 +585,10 @@ local function UpdateGlow(layerFrame, options)
 
 		local cg = GetOrCreateStaticGlow(layerFrame, glowType)
 		if cg then
+			if options.PurgeArt then
+				cg.Texture:SetDesaturated(options.Color ~= nil)
+			end
+
 			if options.Color then
 				cg.Texture:SetVertexColor(
 					options.Color.r or 1,
@@ -644,7 +658,8 @@ end
 ---@param layer table
 ---@param options IconLayerOptions
 ---@param borderVisible boolean Whether the border ring is actually drawn this slot.
-local function ApplyIconCorners(layer, options, borderVisible)
+---@param stockIcons boolean Whether the container keeps its icons square throughout.
+local function ApplyIconCorners(layer, options, borderVisible, stockIcons)
 	-- Portrait icons carry the portrait's own mask and a swipe to match, so leave both alone.
 	if layer.CustomShape then
 		return
@@ -652,8 +667,8 @@ local function ApplyIconCorners(layer, options, borderVisible)
 
 	-- The border ring has the same rounded inner corners as the overlays, so it rounds the icon
 	-- too. An LCG glow does not, so only the texture-based ones count here.
-	local rounded = (borderVisible or (options.Glow and STATIC_GLOW_FIELDS[ResolveGlowType()]))
-		and true or false
+	local ringed = borderVisible or (options.Glow and STATIC_GLOW_FIELDS[ResolveGlowType(options)])
+	local rounded = ringed and not stockIcons and true or false
 
 	if layer.CornersRounded == rounded then
 		return
@@ -767,6 +782,7 @@ function M:New(parent, count, size, spacing, groupName, noBorder, moduleName)
 	instance.GrowDown = false
 	instance.GrowUp = false
 	instance.NoBorder = noBorder or false
+	instance.StockIcons = false
 	instance.Frame.MiniCCModule = moduleName or nil
 	instance.MasqueGroup = Masque and groupName and Masque:Group("MiniAuras", groupName) or nil
 
@@ -1009,6 +1025,12 @@ function M:SetGrowDown(enabled)
 	self:Layout()
 end
 
+---Draws every icon whole and square, silver frame included, the way the game's own aura buttons do.
+---Call before the first icon is drawn, because the crop is applied as an icon is built.
+function M:SetStockIcons()
+	self.StockIcons = true
+end
+
 ---Switches the container to a vertical layout, growing upward (slot 1 at the bottom, nearest
 ---the anchor).  When enabled, multi-row settings are ignored and grow-down is cleared.
 ---@param enabled boolean
@@ -1138,6 +1160,7 @@ end
 ---@field DurationObject table? DurationObject from C_DurationUtil.CreateDuration or C_UnitAuras.GetAuraDuration
 ---@field Alpha number|boolean? Control alpha: number sets it directly, boolean uses SetAlphaFromBoolean
 ---@field Glow boolean? Whether to show glow effect (requires LibCustomGlow)
+---@field PurgeArt boolean? Draw the glow with the game's own purge highlight, gold without a Color
 ---@field ReverseCooldown boolean? Whether to reverse the cooldown animation
 ---@field HideIcon boolean? Drop the icon art, leaving the slot as its countdown alone
 ---@field HideSwipe boolean? Drop the cooldown swipe, whatever the global setting says
@@ -1206,7 +1229,7 @@ function M:SetSlot(slotIndex, options)
 	local layer
 
 	if layerIndex <= 1 then
-		layer = EnsureContainer(slot, iconSize, self.MasqueGroup, self.NoBorder)
+		layer = EnsureContainer(slot, iconSize, self.MasqueGroup, self.NoBorder, self.StockIcons)
 		-- Setting the base layer means this slot is now a single icon. Clear any stacked extra
 		-- layers left from a prior stacked render (e.g. the important slot relocating to a new
 		-- index), otherwise those old layers linger visible underneath the new icon.
@@ -1218,7 +1241,7 @@ function M:SetSlot(slotIndex, options)
 			end
 		end
 	else
-		layer = EnsureExtraLayer(slot, layerIndex, iconSize)
+		layer = EnsureExtraLayer(slot, layerIndex, iconSize, self.StockIcons)
 	end
 
 	local db = GetDb()
@@ -1358,7 +1381,7 @@ function M:SetSlot(slotIndex, options)
 	fontUtil:UpdateCooldownFontSize(layer.Cooldown, iconSize, nil, layer.Cooldown.FontScale)
 
 	UpdateGlow(layer.Frame, options)
-	ApplyIconCorners(layer, options, borderVisible)
+	ApplyIconCorners(layer, options, borderVisible, self.StockIcons)
 end
 
 ---@param slotIndex number Slot index
@@ -1467,10 +1490,12 @@ end
 ---@field GrowDown boolean
 ---@field GrowUp boolean
 ---@field NoBorder boolean
+---@field StockIcons boolean
 ---@field SetCount fun(self: IconSlotContainer, count: number)
 ---@field SetSpacing fun(self: IconSlotContainer, spacing: number)
 ---@field SetRows fun(self: IconSlotContainer, iconsPerRow: number?, alignment: string?, invertLayout: boolean?)
 ---@field SetGrowDown fun(self: IconSlotContainer, enabled: boolean)
+---@field SetStockIcons fun(self: IconSlotContainer)
 ---@field SetGrowUp fun(self: IconSlotContainer, enabled: boolean)
 ---@field SetColumns fun(self: IconSlotContainer, n: number?, invertLayout: boolean?)
 ---@field SetLeadScale fun(self: IconSlotContainer, scale: number?, count: number?)

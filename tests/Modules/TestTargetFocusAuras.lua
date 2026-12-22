@@ -256,11 +256,14 @@ testSpells.FillContainer = function(self, container, previewSpells, startSlot, f
 		Lead = fillOptions.LeadCount,
 		StartSlot = startSlot,
 		Glow = fillOptions.Glow,
+		PurgeArt = fillOptions.PurgeArt,
+		Color = fillOptions.Color,
 		Count = fillOptions.Count,
 		HideNumbers = fillOptions.HideNumbers,
 		FontScale = fillOptions.FontScale,
 		CenterStackText = fillOptions.CenterStackText,
 		ReverseCooldown = fillOptions.ReverseCooldown,
+		ColorByDispelType = fillOptions.ColorByDispelType,
 	}
 
 	return originalFill(self, container, previewSpells, startSlot, fillOptions)
@@ -299,8 +302,8 @@ local function ResetFills()
 	end
 end
 
----How many lines a preview row's icons ended up on, counted by the distinct heights they were
----placed at. A row that never wrapped puts every icon at one height.
+---How many lines a preview row's icons ended up on, counted by the distinct heights of their top
+---edges. The two sizes on one line share an edge and not a centre.
 ---@param container IconSlotContainer
 ---@return number
 local function LinesIn(container)
@@ -313,6 +316,9 @@ local function LinesIn(container)
 		if slot and slot.IsUsed then
 			local _, _, _, _, y = slot.Frame:GetPoint(1)
 
+			-- Rounded, because the two sizes reach the same edge by different sums.
+			y = math.floor((y + slot.DrawnSize / 2) * 100 + 0.5)
+
 			if not heights[y] then
 				heights[y] = true
 				lines = lines + 1
@@ -323,8 +329,8 @@ local function LinesIn(container)
 	return lines
 end
 
----The leftmost and rightmost x offset on each of a preview row's lines, keyed by the height the
----line sits at. A row that hugs the edge it grows from shares one of the two across every line.
+---The left and right edge of each of a preview row's lines, keyed by the height of the line's top
+---edge. A row that hugs the edge it grows from shares one of the two across every line.
 ---@param container IconSlotContainer
 ---@return table<number, { Min: number, Max: number }>
 local function LineSpansIn(container)
@@ -335,13 +341,15 @@ local function LineSpansIn(container)
 
 		if slot and slot.IsUsed then
 			local _, _, _, x, y = slot.Frame:GetPoint(1)
-			local span = spans[y]
+			local half = slot.DrawnSize / 2
+			local top = math.floor((y + half) * 100 + 0.5)
+			local span = spans[top]
 
 			if span then
-				span.Min = math.min(span.Min, x)
-				span.Max = math.max(span.Max, x)
+				span.Min = math.min(span.Min, x - half)
+				span.Max = math.max(span.Max, x + half)
 			else
-				spans[y] = { Min = x, Max = x }
+				spans[top] = { Min = x - half, Max = x + half }
 			end
 		end
 	end
@@ -396,10 +404,16 @@ local function StackRatioOn(row, groupKey)
 	return stacks._stackRatio
 end
 
+local STEALABLE_ART = "Interface\\TargetingFrame\\UI-TargetingFrame-Stealable"
+
 ---The buff groups the target and focus rows draw through, one for each side the unit can be on.
 local FRIEND_BUFF_GROUP = "TargetFriendBuffs"
 local ENEMY_BUFF_GROUP = "TargetEnemyBuffs"
 local TARGET_DEBUFF_GROUP = "TargetDebuffs"
+-- The other half of each pair, which draws what somebody else cast.
+local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
+local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
+local OTHER_DEBUFF_GROUP = "TargetOtherDebuffs"
 
 ---The container carrying the buff groups on a target or focus frame.
 ---@param frame table
@@ -449,6 +463,31 @@ local function GlowOn(container, groupKey)
 	end
 
 	return nil
+end
+
+---Checks which row sits nearest the frame, and the gap to the one beyond it.
+---@param leading table
+---@param trailing table
+---@param onTop boolean
+---@param offsetY number
+local function CheckPins(leading, trailing, onTop, offsetY)
+	local pin = onTop and "BOTTOMLEFT" or "TOPLEFT"
+	local edge = onTop and "TOPLEFT" or "BOTTOMLEFT"
+	local point, relativeTo, relativePoint, _, y = leading:GetPoint(1)
+
+	assert(relativeTo == targetFrame, "the leading row hangs off the frame")
+	fw.eq(leading:GetNumPoints(), 1)
+	fw.eq(point, pin)
+	fw.eq(relativePoint, edge)
+	fw.eq(y, offsetY)
+
+	point, relativeTo, relativePoint, _, y = trailing:GetPoint(1)
+
+	assert(relativeTo == leading, "the other row hangs off the leading one")
+	fw.eq(trailing:GetNumPoints(), 1)
+	fw.eq(point, pin)
+	fw.eq(relativePoint, edge)
+	fw.eq(y, onTop and 6 or -6, "a gap keeps the two apart")
 end
 
 -- This one has to come first, because a container is never destroyed, so once a later describe
@@ -587,17 +626,20 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 		env.inCombat = false
 		_G.C_SpellBook = realSpellBook
 		options.PurgeGlow = true
+		options.PurgeCustomColor = false
+		db.GlowType = nil
 		Enable(false)
 		module:Refresh()
 	end)
 
-	it("declares both buff groups with the whole budget", function()
+	it("declares every buff group with the whole budget", function()
 		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
 
-		for _, key in ipairs({ FRIEND_BUFF_GROUP, ENEMY_BUFF_GROUP }) do
+		for _, key in ipairs({
+			FRIEND_BUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP,
+		}) do
 			local group = container._groups[key]
 
-			fw.eq(group.filterString, "HELPFUL", key .. " takes every buff")
 			fw.eq(group.maxFrameCountAtCreation, options.MaxIcons, key .. " is born open")
 		end
 	end)
@@ -704,15 +746,92 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 			"and nothing for the engine to light")
 	end)
 
-	it("lights only the types the player knows a spell for, in the chosen colour", function()
+	it("lights only the types the player knows a spell for", function()
 		fw.eq(GlowTypes(), "Magic")
-
-		local args = BuffButton(ENEMY_BUFF_GROUP)._lastArgs.AddDispelTypeTexture
-		local color = options.PurgeColor
-		local r, g, b = args[2].customDispelColorMap.Magic:GetRGBA()
-
-		assert(r == color.R and g == color.G and b == color.B, "the colour the player picked")
 		assert(GlowOn(BuffContainer(targetFrame), ENEMY_BUFF_GROUP):IsShown(), "on a shown overlay")
+	end)
+
+	---Checks the highlight on both halves of an enemy's buffs.
+	---@param r number
+	---@param g number
+	---@param b number
+	---@param desaturated boolean
+	local function CheckHighlight(r, g, b, desaturated)
+		for _, key in ipairs({ ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }) do
+			local button = BuffButton(key)
+			local glow = GlowOn(BuffContainer(targetFrame), key)
+			local texture = glow.Texture
+			local registered = button._lastArgs.AddDispelTypeTexture[2]
+			local gotR, gotG, gotB = registered.customDispelColorMap.Magic:GetRGBA()
+
+			fw.eq(registered.customDispelAssetMap.Magic.asset, STEALABLE_ART)
+			fw.eq(texture._lastArgs.SetTexture[1], STEALABLE_ART)
+			fw.eq(texture._lastArgs.SetBlendMode[1], "ADD")
+			fw.eq(texture._lastArgs.SetDesaturated[1], desaturated)
+			assert(gotR == r and gotG == g and gotB == b, "tinted " .. gotR .. "/" .. gotG .. "/" .. gotB)
+
+			local _, _, _, x = glow:GetPoint(1)
+			local width = button:GetWidth()
+
+			assert(math.abs((width - 2 * x) / width - 24 / 17) < 0.001, key .. " is sized like the game's")
+		end
+	end
+
+	it("wears the game's own gold highlight, whatever the glow type", function()
+		CheckHighlight(1, 1, 1, false)
+
+		db.GlowType = "Static Pixel Border"
+		module:Refresh()
+		CheckHighlight(1, 1, 1, false)
+	end)
+
+	it("takes the chosen colour only while it is asked for", function()
+		local color = options.PurgeColor
+
+		options.PurgeCustomColor = true
+		module:Refresh()
+		CheckHighlight(color.R, color.G, color.B, true)
+
+		options.PurgeCustomColor = false
+		module:Refresh()
+		CheckHighlight(1, 1, 1, false)
+	end)
+
+	it("lights the preview the same way as the live row", function()
+		ResetFills()
+		module:StartTesting()
+
+		local ok, err = pcall(function()
+			for _, custom in ipairs({ false, true, false }) do
+				options.PurgeCustomColor = custom
+				ResetFills()
+				module:Refresh()
+
+				local lit
+
+				for _, fill in ipairs(fills) do
+					if fill.Glow and fill.Frame:GetParent() == targetFrame then
+						lit = fill
+					end
+				end
+
+				local slot = assert(lit, "one buff is lit").Container.Slots[lit.StartSlot]
+				local glow = assert(slot.Container.Frame["_StaticGlow_Purge Highlight"], "in the game's art")
+				local texture = glow.Texture
+				local tint = texture._lastArgs.SetVertexColor
+				local color = custom and options.PurgeColor or { R = 1, G = 1, B = 1 }
+
+				assert(glow:IsShown(), "and it is up")
+				fw.eq(texture._lastArgs.SetTexture[1], STEALABLE_ART)
+				fw.eq(texture._lastArgs.SetBlendMode[1], "ADD")
+				fw.eq(texture._lastArgs.SetDesaturated[1], custom)
+				assert(tint[1] == color.R and tint[2] == color.G and tint[3] == color.B, "in the live colour")
+			end
+		end)
+
+		module:StopTesting()
+
+		assert(ok, err)
 	end)
 
 	it("lights nothing for a player with no purge", function()
@@ -1003,28 +1122,6 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 		assert(BarAnchor() == targetFrame, "and the hook is not left stuck")
 	end)
 
-	---Checks that a buff and debuff row pair hangs above or below the frame.
-	---@param buffs table
-	---@param debuffs table
-	---@param onTop boolean
-	---@param offsetY number
-	local function CheckPins(buffs, debuffs, onTop, offsetY)
-		local pin = onTop and "BOTTOMLEFT" or "TOPLEFT"
-		local edge = onTop and "TOPLEFT" or "BOTTOMLEFT"
-		local point, relativeTo, relativePoint, _, y = buffs:GetPoint(1)
-
-		assert(relativeTo == targetFrame, "the buff row hangs off the frame")
-		fw.eq(point, pin)
-		fw.eq(relativePoint, edge)
-		fw.eq(y, offsetY)
-
-		point, relativeTo, relativePoint = debuffs:GetPoint(1)
-
-		assert(relativeTo == buffs, "the debuff row hangs off the buff row")
-		fw.eq(point, pin)
-		fw.eq(relativePoint, edge)
-	end
-
 	it("puts the rows above the frame with buffs on top, in combat too", function()
 		local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
 		local shows = buffs._calls.Show
@@ -1110,6 +1207,11 @@ fw.describe("Target & Focus - the cast bar under the target rows", function()
 			assert(rows[debuffs] and rows[debuffs].GrowUp, "and so does a debuff line")
 
 			assert(BarAnchor() == targetFrame, "and the bar is left to the client")
+
+			targetFrame.buffsOnTop = false
+			targetFrame:ConfigureAuraContainer()
+
+			assert(rows[buffs].GrowDown and not rows[buffs].GrowUp, "and it wraps downwards again after")
 		end)
 
 		iconSlotContainer.SetGrowUp = realGrowUp
@@ -1152,7 +1254,7 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 
 		local narrowBuffs, narrowDebuffs = PerLines()
 
-		fw.eq(narrowBuffs, 4, "what fits 101 pixels at 22 each")
+		fw.eq(narrowBuffs, 4, "what fits 101 pixels at 21 each")
 		fw.eq(narrowDebuffs, 4)
 		assert(buffs._flowMaxLineSize < wide, "the engine was told")
 		assert(buffs._calls.Show > shows, "and bounced without waiting for combat to end")
@@ -1161,6 +1263,30 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		targetFrame:ConfigureAuraContainer()
 
 		fw.eq((PerLines()), options.PerRow, "the player's own count is back")
+	end)
+
+	it("goes by the larger of the two sizes", function()
+		local realOther, realMyBuffs, realMyDebuffs = options.OtherSize, options.MyBuffs, options.MyDebuffs
+
+		-- Both filters off, so other people's icons are really on the lines being measured.
+		options.OtherSize, options.MyBuffs, options.MyDebuffs = 30, false, false
+		targetFrame.totShown = true
+
+		local ok, err = pcall(function()
+			module:Refresh()
+
+			fw.eq((PerLines()), 3, "what fits 101 pixels at 30 each")
+
+			for _, container in ipairs({ BuffContainer(targetFrame), DebuffContainer(targetFrame) }) do
+				-- Three of the larger icon and their gaps, inside the frame's 101.
+				assert(math.abs(container._flowMaxLineSize - 96) < 0.001,
+					"a full line stays clear of target of target, got " .. container._flowMaxLineSize)
+			end
+		end)
+
+		options.OtherSize, options.MyBuffs, options.MyDebuffs = realOther, realMyBuffs, realMyDebuffs
+
+		assert(ok, err)
 	end)
 
 	it("bounces nothing when the answer has not moved", function()
@@ -1263,14 +1389,6 @@ fw.describe("Target & Focus - how the target rows stack", function()
 		acm.tickAll(400)
 	end)
 
-	fw.it("puts the buffs above the debuffs", function()
-		local buffs = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local debuffs = assert(DebuffContainer(targetFrame), "and a debuff row")
-		local _, relativeTo = debuffs:GetPoint(1)
-
-		assert(relativeTo == buffs, "the debuff row hangs off the buff row, not the other way round")
-	end)
-
 	fw.it("drops the cast bar under the lower of the two rows", function()
 		ClientHangsBarBelowAuras()
 
@@ -1294,6 +1412,190 @@ fw.describe("Target & Focus - how the target rows stack", function()
 			"and every debuff icon too, got " .. tostring(debuffs._flowAnchorPoint))
 		assert(buffs:GetPoint(1) == "TOPLEFT" and debuffs:GetPoint(1) == "TOPLEFT",
 			"and each row hangs by that same corner, got " .. tostring(buffs:GetPoint(1)))
+	end)
+end)
+
+fw.describe("Target & Focus - which row sits nearest the frame", function()
+	fw.before_each(function()
+		module:StopTesting()
+		env.enemies.target = nil
+		Enable(true)
+		module:Refresh()
+		acm.tickAll(400)
+		ResetFills()
+	end)
+
+	local it = CleanedUp(function()
+		module:StopTesting()
+		env.enemies.target = nil
+		env.missingUnits.target = nil
+		env.inCombat = false
+		targetFrame.buffsOnTop = nil
+		Enable(false)
+		module:Refresh()
+		targetFrame.spellbar.layoutAspect = nil
+		ClientHangsBarBelowFrame()
+	end)
+
+	---@return table buffs, table debuffs
+	local function LiveRows()
+		return BuffContainer(targetFrame), DebuffContainer(targetFrame)
+	end
+
+	---The two preview rows, told apart by what they were filled with.
+	---@return table buffs, table debuffs
+	local function PreviewRows()
+		local buffs, debuffs
+
+		for _, fill in ipairs(fills) do
+			if fill.Frame:GetParent() == targetFrame then
+				if Includes(fill.Spells, testSpells.FrameAuras.Debuffs[1]) then
+					debuffs = fill.Frame
+				else
+					buffs = fill.Frame
+				end
+			end
+		end
+
+		return assert(buffs, "a buff row is previewed"), assert(debuffs, "and a debuff row")
+	end
+
+	---Runs the body with the two rows refusing an anchor cycle, as the client does.
+	---@param body fun()
+	---@return number pins How many anchors the two rows were given.
+	local function RefusingCycles(body)
+		local buffs, debuffs = LiveRows()
+		local real = {}
+		local pins = 0
+
+		for _, row in ipairs({ buffs, debuffs }) do
+			real[row] = row.SetPoint
+			row.SetPoint = function(self, point, relativeTo, ...)
+				local above = relativeTo
+
+				while above do
+					assert(above ~= self, "SetPoint would make an anchor cycle")
+					above = above.GetPoint and select(2, above:GetPoint(1)) or nil
+				end
+
+				pins = pins + 1
+
+				return real[self](self, point, relativeTo, ...)
+			end
+		end
+
+		local ok, err = pcall(body)
+
+		for row, setPoint in pairs(real) do
+			row.SetPoint = setPoint
+		end
+
+		assert(ok, err)
+
+		return pins
+	end
+
+	it("puts the buffs there on a friend and the debuffs on an enemy", function()
+		local buffs, debuffs = LiveRows()
+
+		CheckPins(buffs, debuffs, false, 9)
+
+		env.enemies.target = true
+		module:Refresh()
+		CheckPins(debuffs, buffs, false, 9)
+
+		targetFrame.buffsOnTop = true
+		targetFrame:ConfigureAuraContainer()
+		CheckPins(debuffs, buffs, true, -6)
+	end)
+
+	it("orders a unit the client will not describe as an enemy", function()
+		local buffs, debuffs = LiveRows()
+		local secret = wow.markSecret({})
+
+		WithAnswers(secret, secret, secret, function()
+			CheckPins(debuffs, buffs, false, 9)
+		end)
+	end)
+
+	it("swaps both ways in combat without an anchor cycle", function()
+		local buffs, debuffs = LiveRows()
+
+		env.inCombat = true
+
+		RefusingCycles(function()
+			env.enemies.target = true
+			Fire("PLAYER_TARGET_CHANGED")
+			CheckPins(debuffs, buffs, false, 9)
+
+			env.enemies.target = nil
+			Fire("PLAYER_TARGET_CHANGED")
+			CheckPins(buffs, debuffs, false, 9)
+		end)
+	end)
+
+	it("moves nothing on a change of target that keeps the order", function()
+		fw.eq(RefusingCycles(function()
+			Fire("PLAYER_TARGET_CHANGED")
+		end), 0)
+	end)
+
+	it("takes the cast bar along, by an event or with none", function()
+		local buffs, debuffs = LiveRows()
+
+		---@param row table
+		local function CheckBar(row)
+			local point, relativeTo, relativePoint, _, y = targetFrame.spellbar:GetPoint(1)
+
+			assert(relativeTo == row, "the bar hangs off the outer row")
+			fw.eq(point, "TOPLEFT")
+			fw.eq(relativePoint, "BOTTOMLEFT")
+			fw.eq(y, -5, "with no gap of its own")
+		end
+
+		ClientHangsBarBelowAuras()
+		CheckBar(debuffs)
+
+		env.inCombat = true
+		env.enemies.target = true
+		FireUnit("UNIT_FLAGS", "player")
+		CheckPins(debuffs, buffs, false, 9)
+		CheckBar(buffs)
+
+		env.enemies.target = nil
+		acm.tickAll(1)
+		CheckPins(buffs, debuffs, false, 9)
+		CheckBar(debuffs)
+	end)
+
+	it("previews the order of the unit on the frame, and an enemy's with none", function()
+		module:StartTesting()
+
+		local buffs, debuffs = PreviewRows()
+
+		CheckPins(buffs, debuffs, false, 9)
+
+		env.enemies.target = true
+		Fire("PLAYER_TARGET_CHANGED")
+		CheckPins(debuffs, buffs, false, 9)
+
+		env.enemies.target = nil
+		Fire("PLAYER_TARGET_CHANGED")
+		CheckPins(buffs, debuffs, false, 9)
+
+		env.missingUnits.target = true
+		module:Refresh()
+		CheckPins(debuffs, buffs, false, 9)
+	end)
+
+	it("hangs the cast bar off the preview's outer row", function()
+		env.enemies.target = true
+		module:StartTesting()
+
+		local buffs = PreviewRows()
+		local _, relativeTo = targetFrame.spellbar:GetPoint(1)
+
+		assert(relativeTo == buffs, "the preview buffs are the outer row on an enemy")
 	end)
 end)
 
@@ -1391,9 +1693,9 @@ fw.describe("Target & Focus - the target preview rows", function()
 		local _, _, _, firstX = row.Slots[1].Frame:GetPoint(1)
 
 		assert(#starts == 3, "the budget wrapped onto three lines, got " .. #starts)
-		assert(starts[1] == starts[2] and starts[2] == starts[3],
+		assert(math.abs(starts[1] - starts[2]) < 0.001 and math.abs(starts[2] - starts[3]) < 0.001,
 			"every line starts on the same edge, got " .. Listed(starts))
-		assert(firstX == starts[1], "and slot 1 is the icon on it, got " .. firstX)
+		assert(math.abs(firstX - row.Slots[1].DrawnSize / 2 - starts[1]) < 0.001, "and slot 1 is the icon on it, got " .. firstX)
 
 		module:StopTesting()
 		options.MaxIcons = 6
@@ -1718,5 +2020,465 @@ fw.describe("Target & Focus - the focus frame", function()
 		assert(relativeTo == focusFrame, "anchored to the frame, not to nothing")
 		assert(point == "TOPLEFT" and relativePoint == "BOTTOMLEFT" and x == 43 and y == 5,
 			"at the client's own offsets, got " .. x .. ", " .. y)
+	end)
+end)
+
+fw.describe("Target & Focus - icons shaped like the game's own", function()
+	fw.it("keeps the live and the preview rows whole and square", function()
+		module:StopTesting()
+		Enable(true)
+		options.PurgeGlow = true
+		module:Refresh()
+		acm.tickAll(400)
+
+		for _, container in ipairs({ BuffContainer(targetFrame), DebuffContainer(targetFrame) }) do
+			local display = assert(DisplayBehind(container), "the row has a display")
+			local widgets = assert(select(2, next(display.ButtonWidgets)), "and buttons")
+
+			fw.eq(table.concat(widgets.Icon._lastArgs.SetTexCoord, ","), "0,1,0,1", "live art is whole")
+			assert(widgets.CornersRounded == false, "and square, with the purge glow on")
+		end
+
+		ResetFills()
+		module:StartTesting()
+
+		local rows = 0
+
+		for _, fill in ipairs(fills) do
+			if fill.Frame:GetParent() == targetFrame then
+				rows = rows + 1
+				assert(fill.Container.StockIcons == true, "the preview promises the same icons")
+			end
+		end
+
+		assert(rows >= 2, "both rows were previewed, got " .. rows)
+
+		module:StopTesting()
+		options.PurgeGlow = false
+	end)
+end)
+
+fw.describe("Target & Focus - the ring on the debuffs", function()
+	fw.before_each(function()
+		module:StopTesting()
+		Enable(true)
+		options.PurgeGlow = false
+		module:Refresh()
+		acm.tickAll(400)
+		ResetFills()
+	end)
+
+	local it = CleanedUp(function()
+		module:StopTesting()
+		Enable(false)
+		module:Refresh()
+	end)
+
+	it("goes round every live debuff in the game's own colours, a typeless one included", function()
+		local groups = DebuffContainer(targetFrame)._groups
+
+		for _, key in ipairs({ TARGET_DEBUFF_GROUP, OTHER_DEBUFF_GROUP }) do
+			local args = assert(groups[key].buttons[1]._lastArgs.AddDispelTypeTexture, key .. " is ringed")
+
+			assert(args[2].showWithoutDispelType == true, key .. " rings a debuff with no type")
+			fw.is_nil(args[2].customDispelColorMap, key .. " leaves the colours to the game")
+		end
+	end)
+
+	it("stays off the live buffs", function()
+		for _, key in ipairs({ FRIEND_BUFF_GROUP, FRIEND_OTHER_BUFF_GROUP }) do
+			fw.is_nil(BuffButton(key)._calls.AddDispelTypeTexture, key .. " registers nothing")
+		end
+
+		for _, key in ipairs({ ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }) do
+			local calls = BuffButton(key)._calls
+			local before = calls.AddDispelTypeTexture or 0
+
+			options.PurgeGlow = true
+			module:Refresh()
+			fw.eq(calls.AddDispelTypeTexture, before + 1, key .. " registers its glow alone")
+
+			options.PurgeGlow = false
+			module:Refresh()
+			fw.eq(calls.AddDispelTypeTexture, before + 1, key .. " registers nothing without it")
+		end
+	end)
+
+	it("shows on the preview debuffs and not on the preview buffs", function()
+		module:StartTesting()
+
+		local ringed, plain = 0, 0
+
+		for _, fill in ipairs(fills) do
+			if fill.Frame:GetParent() == targetFrame then
+				local isDebuffs = Includes(fill.Spells, testSpells.FrameAuras.Debuffs[1])
+
+				for index = 1, fill.Container.Count do
+					local border = fill.Container.Slots[index].Container.Border
+
+					if isDebuffs then
+						local color = testSpells.FrameAuras.DispelColors[
+							fill.Spells[(index - 1) % #fill.Spells + 1]]
+						local args = border._lastArgs.SetVertexColor
+
+						assert(border:IsShown(), "debuff " .. index .. " is ringed")
+						assert(args[1] == color.r and args[2] == color.g and args[3] == color.b,
+							"debuff " .. index .. " takes its type's colour")
+						ringed = ringed + 1
+					else
+						assert(not border:IsShown(), "buff " .. index .. " is not ringed")
+						plain = plain + 1
+					end
+				end
+			end
+		end
+
+		assert(ringed > 0 and plain > 0, "both rows were looked at")
+	end)
+end)
+
+fw.describe("Target & Focus - your own auras and other people's", function()
+	local realUnitIsUnit = _G.UnitIsUnit
+
+	---@param same any What the client answers when asked whether the target is the player.
+	local function TargetIsPlayer(same)
+		_G.UnitIsUnit = function()
+			return same
+		end
+	end
+
+	---@param container table
+	---@param groupKey string
+	---@return number
+	local function DrawnSize(container, groupKey)
+		return container._groups[groupKey].buttons[1]:GetWidth()
+	end
+
+	---@param actual number
+	---@param expected number
+	---@param message string
+	local function Near(actual, expected, message)
+		assert(math.abs(actual - expected) < 0.001, message .. ", got " .. tostring(actual))
+	end
+
+	---@param groupKey string
+	---@return number
+	local function Budget(groupKey)
+		return (BuffContainer(targetFrame)._groups[groupKey]
+			or DebuffContainer(targetFrame)._groups[groupKey]).maxFrameCount
+	end
+
+	---@param groupKey string
+	---@return string
+	local function Filter(groupKey)
+		return (BuffContainer(targetFrame)._groups[groupKey]
+			or DebuffContainer(targetFrame)._groups[groupKey]).filterString
+	end
+
+	---@param base string
+	---@return string
+	local function Canonical(base)
+		return env.addon.Core.AuraFilters:Canonical(base)
+	end
+
+	fw.before_each(function()
+		module:StopTesting()
+		env.enemies.target = nil
+		Enable(true)
+		options.Size = 24
+		options.OtherSize = 18
+		options.MaxIcons = 6
+		options.PerRow = 6
+		options.PurgeGlow = false
+		options.Filtered = false
+
+		module:Refresh()
+		acm.tickAll(400)
+		ResetFills()
+	end)
+
+	local it = CleanedUp(function()
+		module:StopTesting()
+		_G.UnitIsUnit = realUnitIsUnit
+		env.enemies.target = nil
+		env.phased.target = nil
+		env.inCombat = false
+		options.Size = dbDefaults.Modules.TargetFocusAuras.Size
+		options.OtherSize = dbDefaults.Modules.TargetFocusAuras.OtherSize
+		options.MyBuffs = false
+		options.MyDebuffs = false
+		Enable(false)
+		module:Refresh()
+	end)
+
+	it("splits every row with opposite filters", function()
+		for _, pair in ipairs({
+			{ FRIEND_BUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, "HELPFUL" },
+			{ ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP, "HELPFUL" },
+			{ TARGET_DEBUFF_GROUP, OTHER_DEBUFF_GROUP, "HARMFUL" },
+		}) do
+			fw.eq(Filter(pair[1]), Canonical(pair[3] .. "|PLAYER"), pair[1] .. " takes what you cast")
+			fw.eq(Filter(pair[2]), Canonical(pair[3] .. "|!PLAYER"), pair[2] .. " takes the rest")
+		end
+	end)
+
+	it("puts yours first", function()
+		for container, pair in pairs({
+			[BuffContainer(targetFrame)] = { FRIEND_BUFF_GROUP, FRIEND_OTHER_BUFF_GROUP },
+			[DebuffContainer(targetFrame)] = { TARGET_DEBUFF_GROUP, OTHER_DEBUFF_GROUP },
+		}) do
+			local places = {}
+
+			for index, group in ipairs(DisplayBehind(container).Groups) do
+				places[group.Key] = index
+			end
+
+			assert(places[pair[1]] < places[pair[2]], pair[1] .. " leads")
+		end
+	end)
+
+	it("draws the two at the two sizes, and follows both settings", function()
+		---@param mine number
+		---@param others number
+		local function CheckSizes(mine, others)
+			local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
+
+			Near(DrawnSize(buffs, FRIEND_BUFF_GROUP), mine, "your buffs on a friend")
+			Near(DrawnSize(buffs, ENEMY_BUFF_GROUP), mine, "your buffs on an enemy")
+			Near(DrawnSize(debuffs, TARGET_DEBUFF_GROUP), mine, "your debuffs")
+			Near(DrawnSize(buffs, FRIEND_OTHER_BUFF_GROUP), others, "other buffs on a friend")
+			Near(DrawnSize(buffs, ENEMY_OTHER_BUFF_GROUP), others, "other buffs on an enemy")
+			Near(DrawnSize(debuffs, OTHER_DEBUFF_GROUP), others, "other debuffs")
+		end
+
+		CheckSizes(24, 18)
+
+		options.OtherSize = 30
+		module:Refresh()
+		CheckSizes(24, 30)
+
+		options.Size = 36
+		module:Refresh()
+		CheckSizes(36, 30)
+	end)
+
+	it("falls back to the game's own size for a profile without the second one", function()
+		options.OtherSize = nil
+		module:Refresh()
+
+		Near(DrawnSize(BuffContainer(targetFrame), FRIEND_BUFF_GROUP), 24, "the saved size stays")
+		Near(DrawnSize(BuffContainer(targetFrame), FRIEND_OTHER_BUFF_GROUP), 17, "and the rest take 17")
+
+		module:StartTesting()
+		Near(assert(RowOn(targetFrame)).Size, 17, "in the preview too")
+	end)
+
+	it("opens both groups of one side and moves them together", function()
+		---@param friend number
+		---@param enemy number
+		local function CheckBudgets(friend, enemy)
+			fw.eq(Budget(FRIEND_BUFF_GROUP), friend, "yours on a friend")
+			fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), friend, "others' on a friend")
+			fw.eq(Budget(ENEMY_BUFF_GROUP), enemy, "yours on an enemy")
+			fw.eq(Budget(ENEMY_OTHER_BUFF_GROUP), enemy, "others' on an enemy")
+			fw.eq(Budget(TARGET_DEBUFF_GROUP), 6, "your debuffs stay open")
+			fw.eq(Budget(OTHER_DEBUFF_GROUP), 6, "and so do the others'")
+		end
+
+		CheckBudgets(6, 0)
+
+		env.inCombat = true
+		env.enemies.target = true
+		FireUnit("UNIT_FLAGS", "target")
+		CheckBudgets(0, 6)
+
+		env.enemies.target = nil
+		Fire("PLAYER_TARGET_CHANGED")
+		CheckBudgets(6, 0)
+	end)
+
+	it("draws every buff on the player at one size", function()
+		TargetIsPlayer(true)
+		env.inCombat = true
+		Fire("PLAYER_TARGET_CHANGED")
+
+		fw.eq(Filter(FRIEND_BUFF_GROUP), "HELPFUL", "one group takes them all")
+		fw.eq(Budget(FRIEND_BUFF_GROUP), 6)
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 0, "and nothing is left to draw twice")
+		fw.eq(Budget(ENEMY_BUFF_GROUP), 0)
+		fw.eq(Budget(ENEMY_OTHER_BUFF_GROUP), 0)
+		fw.eq(Budget(OTHER_DEBUFF_GROUP), 6, "the debuffs keep their two sizes")
+
+		TargetIsPlayer(false)
+		Fire("PLAYER_TARGET_CHANGED")
+
+		fw.eq(Filter(FRIEND_BUFF_GROUP), Canonical("HELPFUL|PLAYER"), "the next target splits again")
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 6)
+	end)
+
+	it("keeps the two sizes while the client will not say who the target is", function()
+		TargetIsPlayer(wow.markSecret({}))
+		module:Refresh()
+
+		fw.eq(Filter(FRIEND_BUFF_GROUP), Canonical("HELPFUL|PLAYER"))
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 6)
+	end)
+
+	it("closes the other group while a row shows only yours", function()
+		options.MyBuffs = true
+		options.MyDebuffs = true
+		module:Refresh()
+
+		fw.eq(Budget(FRIEND_BUFF_GROUP), 6)
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 0, "my buffs on a friend")
+		fw.eq(Budget(OTHER_DEBUFF_GROUP), 6, "a friend still shows every debuff")
+
+		env.enemies.target = true
+		module:Refresh()
+
+		fw.eq(Budget(ENEMY_OTHER_BUFF_GROUP), 6, "an enemy still shows every buff")
+		fw.eq(Budget(TARGET_DEBUFF_GROUP), 6)
+		fw.eq(Budget(OTHER_DEBUFF_GROUP), 0, "my debuffs on an enemy")
+
+		env.enemies.target = nil
+		TargetIsPlayer(true)
+		module:Refresh()
+
+		fw.eq(Filter(FRIEND_BUFF_GROUP), Canonical("HELPFUL|PLAYER"), "my buffs still holds on yourself")
+	end)
+
+	---@param split boolean
+	local function CheckSplit(split)
+		fw.eq(Filter(FRIEND_BUFF_GROUP), split and Canonical("HELPFUL|PLAYER") or "HELPFUL")
+		fw.eq(Filter(TARGET_DEBUFF_GROUP), split and Canonical("HARMFUL|PLAYER") or "HARMFUL")
+		fw.eq(Budget(FRIEND_BUFF_GROUP), 6, "one buff group is always open")
+		fw.eq(Budget(TARGET_DEBUFF_GROUP), 6, "and one debuff group")
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), split and 6 or 0, "others' buffs")
+		fw.eq(Budget(OTHER_DEBUFF_GROUP), split and 6 or 0, "others' debuffs")
+		fw.eq(Budget(ENEMY_BUFF_GROUP), 0)
+		fw.eq(Budget(ENEMY_OTHER_BUFF_GROUP), 0)
+	end
+
+	it("draws a unit out of sight from one group a row, so nothing doubles", function()
+		env.phased.target = true
+		env.inCombat = true
+		Fire("PLAYER_TARGET_CHANGED")
+		CheckSplit(false)
+
+		env.phased.target = nil
+		Fire("PLAYER_TARGET_CHANGED")
+		CheckSplit(true)
+
+		env.phased.target = true
+		module:Refresh()
+		CheckSplit(false)
+	end)
+
+	it("follows the target in and out of sight with no event to say so", function()
+		local buffs, debuffs = BuffContainer(targetFrame), DebuffContainer(targetFrame)
+
+		env.inCombat = true
+		env.phased.target = true
+
+		local buffShows, debuffShows = buffs._calls.Show, debuffs._calls.Show
+
+		acm.tickAll(1)
+		CheckSplit(false)
+		assert(buffs._calls.Show > buffShows, "the buffs are re-read in combat")
+		assert(debuffs._calls.Show > debuffShows, "and so are the debuffs")
+
+		env.phased.target = nil
+		acm.tickAll(1)
+		CheckSplit(true)
+	end)
+
+	it("stops watching the target once it is switched off", function()
+		Enable(false)
+		module:Refresh()
+		env.phased.target = true
+		acm.tickAll(1)
+
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 6, "nothing moved while it was off")
+
+		Enable(true)
+		module:Refresh()
+		CheckSplit(false)
+
+		env.phased.target = nil
+		acm.tickAll(1)
+		CheckSplit(true)
+	end)
+
+	it("keeps to your own filter out of sight while a row shows only yours", function()
+		options.MyBuffs = true
+		env.phased.target = true
+		module:Refresh()
+
+		fw.eq(Filter(FRIEND_BUFF_GROUP), Canonical("HELPFUL|PLAYER"))
+		fw.eq(Budget(FRIEND_OTHER_BUFF_GROUP), 0)
+		fw.eq(Filter(TARGET_DEBUFF_GROUP), "HARMFUL", "the debuffs have no such filter on a friend")
+		fw.eq(Budget(OTHER_DEBUFF_GROUP), 0)
+	end)
+
+	it("filters and lights both halves of a row alike", function()
+		options.ShortBuffsOnly = true
+		options.PurgeGlow = true
+		module:Refresh()
+		options.ShortBuffsOnly = false
+
+		local container = BuffContainer(targetFrame)
+
+		for _, key in ipairs({ FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }) do
+			local filters = container._groups[key].candidateFilters
+
+			assert(filters and filters.maxDuration, key .. " takes the filter")
+		end
+
+		assert(GlowOn(container, ENEMY_OTHER_BUFF_GROUP):IsShown(), "an enemy's own buffs glow")
+		assert(not GlowOn(container, FRIEND_OTHER_BUFF_GROUP):IsShown(), "a friend's never do")
+
+		options.PurgeGlow = false
+		module:Refresh()
+		assert(not GlowOn(container, ENEMY_OTHER_BUFF_GROUP):IsShown(), "and the switch reaches them")
+	end)
+
+	it("previews both sizes inside the budget", function()
+		---@return table<number, number> sizes
+		local function SizesDrawn()
+			local row = assert(RowOn(targetFrame), "the target frame got a preview row")
+			local sizes = {}
+
+			for index = 1, row.Count do
+				if row.Slots[index].IsUsed then
+					local size = math.floor(row.Slots[index].DrawnSize + 0.5)
+
+					sizes[size] = (sizes[size] or 0) + 1
+				end
+			end
+
+			fw.eq(row:GetUsedSlotCount(), options.MaxIcons, "no more than the slider promises")
+
+			return sizes
+		end
+
+		options.MaxIcons = 5
+		module:StartTesting()
+
+		local sizes = SizesDrawn()
+
+		fw.eq(sizes[24], 3)
+		fw.eq(sizes[18], 2)
+
+		options.OtherSize = 30
+		module:Refresh()
+		sizes = SizesDrawn()
+
+		fw.eq(sizes[24], 3)
+		fw.eq(sizes[30], 2)
+
+		options.MaxIcons = 1
+		module:Refresh()
+
+		fw.eq(SizesDrawn()[24], 1, "a single icon is yours")
 	end)
 end)

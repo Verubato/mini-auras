@@ -2956,3 +2956,76 @@ fw.describe("Migrator - the v89 step on an imported payload", function()
 		fw.is_nil(payload.Modules.FrameAuras.TargetFocus, "no orphan")
 	end)
 end)
+
+fw.describe("Migrator - the v90 Target & Focus filters", function()
+	local FILTERS = { "Filtered", "ShortBuffsOnly", "MyBuffs", "MyDebuffs" }
+
+	---@param maxIcons number
+	local function Old(maxIcons)
+		local options = { Enabled = { World = true }, Size = 30, MaxIcons = maxIcons }
+
+		for _, key in ipairs(FILTERS) do
+			options[key] = true
+		end
+
+		return { Modules = { TargetFocusAuras = options } }
+	end
+
+	---@param vars table
+	local function AssertOpen(vars)
+		for _, key in ipairs(FILTERS) do
+			fw.eq(vars.Modules.TargetFocusAuras[key], false, key)
+		end
+	end
+
+	fw.it("opens every filter and keeps the rest", function()
+		local vars = Old(6)
+		vars.Version = 89
+
+		assert(migrator:UpgradeToVersion90(vars) == true)
+
+		local options = vars.Modules.TargetFocusAuras
+
+		AssertOpen(vars)
+		fw.eq(options.MaxIcons, 16)
+		assert(options.Enabled.World == true and options.Size == 30, "the player's own choices stay")
+		fw.eq(vars.Version, 90)
+	end)
+
+	fw.it("never lowers the icon cap", function()
+		local vars = Old(24)
+		vars.Version = 89
+
+		migrator:UpgradeToVersion90(vars)
+
+		fw.eq(vars.Modules.TargetFocusAuras.MaxIcons, 24)
+	end)
+
+	fw.it("reaches every stored profile and passes over one without the module", function()
+		local vars = { Version = 89, Modules = {}, Profiles = { Old = Old(6), Bare = { Modules = {} } } }
+
+		migrator:UpgradeToVersion90(vars)
+
+		AssertOpen(vars.Profiles.Old)
+		fw.is_nil(vars.Profiles.Bare.Modules.TargetFocusAuras)
+	end)
+
+	fw.it("refuses to run against the wrong source version", function()
+		local vars = Old(6)
+		vars.Version = 88
+
+		assert(migrator:UpgradeToVersion90(vars) == false)
+		assert(vars.Modules.TargetFocusAuras.Filtered == true, "and changes nothing")
+	end)
+
+	fw.it("opens them for a tester logging in on 89", function()
+		local saved = Old(6)
+		saved.Version = 89
+		_G.MiniAurasDB = saved
+
+		local db = migrator:GetAndUpgradeDb()
+
+		AssertOpen(db)
+		assert(db.Modules.TargetFocusAuras.Enabled.World == true, "still switched on")
+	end)
+end)

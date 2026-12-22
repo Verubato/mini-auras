@@ -763,6 +763,34 @@ fw.describe("AuraContainerDisplay - a glow narrowed to dispel types", function()
 		assert(ok, err)
 	end)
 
+	fw.it("wears the purge highlight only while asked to, and leaves no trace of it after", function()
+		local instance = newInstance()
+		local set = { Magic = true }
+		local purge = glowStyles:GetSpec(glowStyles.PurgeName)
+		local slotGlow = glowStyles.Specs["Slot Glow"]
+
+		instance:SetStyle({ Glow = true, GlowDispelTypes = set, PurgeArt = true })
+
+		local _, texture, options = glow(instance)
+
+		fw.eq(options.customDispelAssetMap.Magic.asset, purge.Texture)
+		fw.eq(texture._lastArgs.SetBlendMode[1], "ADD")
+		fw.eq(texture._lastArgs.SetDesaturated[1], false, "its own gold")
+
+		instance:SetStyle(narrowed(set))
+		_, texture, options = glow(instance)
+
+		fw.eq(options.customDispelAssetMap.Magic.asset, slotGlow.Texture)
+		fw.eq(texture._lastArgs.SetTexture[1], slotGlow.Texture)
+		fw.eq(texture._lastArgs.SetBlendMode[1], slotGlow.BlendMode)
+
+		instance:SetStyle({ Glow = true, GlowStealableOnly = true, StealableColor = { 0.1, 0.2, 0.3 } })
+
+		fw.eq(texture._lastArgs.SetTexture[1], slotGlow.Texture, "a nameplate keeps the configured art")
+		fw.eq(texture._lastArgs.SetBlendMode[1], slotGlow.BlendMode)
+		fw.eq(texture._lastArgs.SetDesaturated[1], slotGlow.Desaturated)
+	end)
+
 	fw.it("puts the art back and lets the glow go when the narrowing stops", function()
 		local instance = newInstance()
 		instance:SetStyle(narrowed({ Magic = true }))
@@ -1064,6 +1092,25 @@ fw.describe("AuraContainerDisplay - glow styles", function()
 		assert(big.layout.elementHeight == 60, "and the layout with them")
 		assert(instance.Frame._flowMaxLineSize == cap + 2 * 2 * 22.5, "and the cap")
 		assert(instance:GetGroupSizeScale("big") == 2, "and the group reports the new share")
+	end)
+
+	fw.it("a held share waits for ApplyConfig, and the buttons take both at once", function()
+		local instance = display:New(_G.UIParent, "target", {
+			{ Key = "big", FilterString = "HARMFUL|CROWD_CONTROL", MaxIcons = 2, SizeScale = 1.25 },
+		}, 30, 2, "Test")
+		local big = instance.Frame._groups.big
+		local sized = totalSetSizeCalls(instance)
+
+		instance:SetGroupSizeScale({ "big" }, 1.5, true)
+		assert(totalSetSizeCalls(instance) == sized, "nothing is restyled yet")
+
+		instance:ApplyConfig(40, 2)
+		assert(totalSetSizeCalls(instance) == sized + #instance.Buttons, "each button is restyled once")
+		assert(big.buttons[1]:GetHeight() == 60, "at the new share of the new size")
+
+		instance:SetGroupSizeScale({ "big" }, 2, true)
+		instance:ApplyConfig(40, 2)
+		assert(big.buttons[1]:GetHeight() == 80, "and a share that moves alone still lands")
 	end)
 
 	fw.it("a size change leaves a group's own share alone", function()
@@ -1848,6 +1895,17 @@ fw.describe("AuraContainerDisplay - per-display button options", function()
 
 		instance:SetStyle({ Glow = false, Border = false, ColorByDispelType = true })
 		assert(widgets.CornersRounded == true, "and the engine's dispel ring")
+	end)
+
+	fw.it("draws stock icons whole and square, whatever rings them", function()
+		local instance = newOptionInstance({ StockIcons = true })
+		local widgets = select(2, next(instance.ButtonWidgets))
+		local crop = widgets.Icon._lastArgs.SetTexCoord
+
+		fw.eq(table.concat(crop, ","), "0,1,0,1", "the silver frame in the art stays on")
+
+		instance:SetStyle({ Glow = true, Border = true, ColorByDispelType = true })
+		assert(widgets.CornersRounded == false, "a trimmed corner cuts into the silver frame")
 	end)
 
 	fw.it("a plain display still builds the border and glow", function()
