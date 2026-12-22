@@ -238,6 +238,14 @@ function M:EnsureWindow()
 			end,
 		},
 		{
+			Key = "TargetFocusAuras",
+			Title = L["Target & Focus"],
+			Icon = NAV_ICON_BASE .. "TargetFocusAuras.png",
+			Build = function(content)
+				M.TargetFocusAuras:Build(content)
+			end,
+		},
+		{
 			Key = "Alerts",
 			Title = L["Alerts"],
 			Icon = NAV_ICON_BASE .. "Alerts.png",
@@ -461,5 +469,6 @@ end
 ---@field OtherAddons OtherAddonsConfig
 ---@field ImportantAuras ImportantAurasConfig
 ---@field FrameAuras FrameAurasConfig
+---@field TargetFocusAuras TargetFocusAurasConfig
 ---@field PersonalAuras PersonalAurasConfig
 ---@field Miscellaneous MiscellaneousConfig

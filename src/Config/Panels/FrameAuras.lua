@@ -10,7 +10,6 @@ local trackedBuffs = addon.Core.TrackedBuffs
 local classBuffs = addon.Core.ClassBuffs
 local spellPicker = addon.Config.SpellPicker
 local spells = addon.Modules.FrameAuras.Spells
-local targetAuras = addon.Modules.FrameAuras.TargetAuras
 
 local verticalSpacing = mini.VerticalSpacing
 local horizontalSpacing = mini.HorizontalSpacing
@@ -18,11 +17,6 @@ local COLUMNS = 2
 -- The two aura tabs carry a third control on their second slider row. That one row is laid on a
 -- grid of its own because the page has no height left for another line.
 local TRIPLE_COLUMNS = 3
--- Every tab's row of switches is laid on the same grid, whether it fills it or not, so a switch
--- sits in the same place from one tab to the next. Four is the widest row any of them carries.
-local SWITCH_COLUMNS = 4
--- What one line of switches costs, for a row that wraps onto a second.
-local SWITCH_ROW_HEIGHT = 20
 -- A slider stacks its name and its value box above the bar, so it needs more clearance over it
 -- than a control whose label sits beside it. Measured from the bar, which is what gets anchored.
 local SLIDER_TOP_GAP = verticalSpacing * 2.5
@@ -68,12 +62,6 @@ local BOUNDS = {
 	ClassBuff = {
 		Size = { Min = 15, Max = 50 },
 	},
-	TargetFocus = {
-		Size = { Min = 12, Max = 40 },
-		MaxIcons = { Min = 1, Max = 12 },
-		PerRow = { Min = 1, Max = 12 },
-		FontScale = { Min = 0.5, Max = 2.0, Step = 0.05 },
-	},
 }
 
 -- The nine points a row can be pinned to, in reading order.
@@ -105,63 +93,6 @@ local switchColumnWidth
 local M = {}
 
 config.FrameAuras = M
-
----@param parent table
----@param text string
----@param below table?
----@return table
-local function Divider(parent, text, below)
-	local divider = mini:Divider({ Parent = parent, Text = text })
-
-	divider:SetPoint("LEFT", parent, "LEFT", 0, 0)
-	divider:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-
-	if below then
-		divider:SetPoint("TOP", below, "BOTTOM", 0, -verticalSpacing * 2)
-	else
-		divider:SetPoint("TOP", parent, "TOP", 0, 0)
-	end
-
-	return divider
-end
-
----A checkbox over one boolean setting on one of the four option tables.
----@param parent table
----@param options table
----@param key string
----@param label string
----@param tooltip string
----@param excludes string? A key on the same table this one clears when it turns on.
----@return table
-local function Checkbox(parent, options, key, label, tooltip, excludes)
-	local checkbox
-
-	checkbox = mini:Checkbox({
-		Parent = parent,
-		LabelText = label,
-		Tooltip = tooltip,
-		GetValue = function()
-			return options[key] == true
-		end,
-		SetValue = function(value)
-			options[key] = value == true
-
-			if options[key] and excludes then
-				options[excludes] = false
-			end
-
-			config:Apply(moduleName.FrameAuras)
-
-			-- The paired switch, if this row wired one on, paints from the same table but has no
-			-- way to notice this one wrote to it.
-			if checkbox.__pairedControl then
-				checkbox.__pairedControl.MiniRefresh()
-			end
-		end,
-	})
-
-	return checkbox
-end
 
 ---@param parent table
 ---@param options table
@@ -244,66 +175,10 @@ local function PlacementRow(parent, options, below, withGrow)
 	return anchorDdl
 end
 
----Lays a set of switches across one row, each in its own column of the shared grid. Every tab
----leads with one of these: the enable switch first, then whatever narrows what the row draws, so
----the settings that decide what shows all sit on one line above the ones that decide what it
----looks like.
----
----The grid is a fixed width rather than one column per switch, so a tab carrying three of them
----lines up with the tabs carrying four instead of spreading to fill the page.
----
----A spec's Excludes names another key on the row that switching this one on clears, and the two
----controls repaint each other so the one just cleared shows off too.
----@param parent table
----@param options table
----@param specs { Key: string, Label: string, Tooltip: string, Excludes: string? }[]
----@param anchor table? Frame the row hangs below; nil pins it to the page's top left.
----@return table first The leftmost switch, which is what the section below anchors to.
----@return table<string, table> byKey Every switch of the row by its key.
-local function CheckboxRow(parent, options, specs, anchor)
-	local width = switchColumnWidth or mini:ColumnWidth(SWITCH_COLUMNS, 0, 0)
-	local first
-	-- The switch starting the last line, which is what the section below hangs off: it carries both
-	-- the bottom of the row and the left edge the next control lines up with. Taking the last switch
-	-- placed instead would put that control under whichever column the row happened to end in.
-	local bottomLeftIndex = 1 + SWITCH_COLUMNS * math.floor((#specs - 1) / SWITCH_COLUMNS)
-	local bottomLeft
-	local byKey = {}
-
-	for index, spec in ipairs(specs) do
-		local checkbox = Checkbox(parent, options, spec.Key, spec.Label, spec.Tooltip, spec.Excludes)
-		byKey[spec.Key] = checkbox
-		-- Past the grid's width the row wraps rather than squeezing another column in, so the
-		-- switches on a longer tab still line up with the ones on a shorter one.
-		local column = (index - 1) % SWITCH_COLUMNS
-		local row = math.floor((index - 1) / SWITCH_COLUMNS)
-
-		if index == 1 then
-			first = checkbox
-
-			if anchor then
-				checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -verticalSpacing)
-			else
-				checkbox:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-			end
-		else
-			checkbox:SetPoint("TOPLEFT", first, "TOPLEFT",
-				width * column, -row * (SWITCH_ROW_HEIGHT + verticalSpacing))
-		end
-
-		if index == bottomLeftIndex then
-			bottomLeft = checkbox
-		end
-	end
-
-	-- Wired after the loop, since an Excludes spec can name a key built later in the same row.
-	for _, spec in ipairs(specs) do
-		if spec.Excludes and byKey[spec.Excludes] then
-			byKey[spec.Key].__pairedControl = byKey[spec.Excludes]
-		end
-	end
-
-	return bottomLeft, byKey
+---The spell list is shared with the Target & Focus module, so both redraw.
+local function ApplySpells()
+	config:Apply(moduleName.FrameAuras)
+	config:Apply(moduleName.TargetFocusAuras)
 end
 
 ---@param spellId number
@@ -385,7 +260,7 @@ local function BuildSpellList(parent, anchor)
 		AcceptsTypedIds = true,
 		OnAccept = function(spellId)
 			spells:SetTracked(spellId, true)
-			config:Apply(moduleName.FrameAuras)
+			ApplySpells()
 			-- The sections are built from the lists, so a new id only turns up once they have been
 			-- rebuilt; re-reading the existing controls would never show it.
 			Populate()
@@ -443,7 +318,7 @@ local function BuildSpellList(parent, anchor)
 				end,
 				SetValue = function(value)
 					spells:SetTracked(spellId, value)
-					config:Apply(moduleName.FrameAuras)
+					ApplySpells()
 				end,
 			})
 
@@ -466,7 +341,7 @@ local function BuildSpellList(parent, anchor)
 			if group.Custom then
 				local remove = helpers:CreateRemoveButton(section, function()
 					spells:Forget(spellId)
-					config:Apply(moduleName.FrameAuras)
+					ApplySpells()
 					Populate()
 				end)
 
@@ -586,7 +461,7 @@ local function BuildBuffs(content, options)
 	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
 	-- The filter switches combine, so an icon has to get past all of them to reach the row.
-	local top, switches = CheckboxRow(content, options, {
+	local top, switches = helpers:BuildSwitchRow(content, options, {
 		{
 			Key = "Enabled",
 			Label = L["Enable"],
@@ -637,9 +512,9 @@ local function BuildBuffs(content, options)
 			Label = L["Pandemic glow"],
 			Tooltip = L["Lights a heal-over-time up as its refresh window opens, so a refresh lands on time rather than early."],
 		},
-	}, blurb)
+	}, blurb, moduleName.FrameAuras)
 
-	local layout = Divider(content, L["Layout"], top)
+	local layout = helpers:BuildDivider(content, L["Layout"], top)
 
 	local size = Slider(content, options, "Buffs", "Size", L["Icon size"],
 		L["Icon height as a percentage of the unit frame's own height."])
@@ -699,7 +574,7 @@ local function BuildSpells(content)
 	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
 	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
-	local tracked = Divider(content, L["Tracked buffs"], blurb)
+	local tracked = helpers:BuildDivider(content, L["Tracked buffs"], blurb)
 
 	BuildSpellList(content, tracked)
 end
@@ -717,7 +592,7 @@ local function BuildDebuffs(content, options)
 	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
 	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
-	local top = CheckboxRow(content, options, {
+	local top = helpers:BuildSwitchRow(content, options, {
 		{
 			Key = "Enabled",
 			Label = L["Enable"],
@@ -770,9 +645,9 @@ local function BuildDebuffs(content, options)
 			Label = L["Reverse swipe"],
 			Tooltip = L["Reverses the direction of the cooldown swipe animation."],
 		},
-	}, blurb)
+	}, blurb, moduleName.FrameAuras)
 
-	local layout = Divider(content, L["Layout"], top)
+	local layout = helpers:BuildDivider(content, L["Layout"], top)
 
 	local size = Slider(content, options, "Debuffs", "Size", L["Icon size"],
 		L["Icon height as a percentage of the unit frame's own height."])
@@ -850,7 +725,7 @@ local function BuildClassBuff(content, options)
 	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
 	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
-	local top = CheckboxRow(content, options, {
+	local top = helpers:BuildSwitchRow(content, options, {
 		{
 			Key = "Enabled",
 			Label = L["Enable"],
@@ -871,7 +746,7 @@ local function BuildClassBuff(content, options)
 			Label = L["Desaturate"],
 			Tooltip = L["Drains the colour from the missing buff icons."],
 		},
-	}, blurb)
+	}, blurb, moduleName.FrameAuras)
 
 	local size = Slider(content, options, "ClassBuff", "Size", L["Icon size"],
 		L["Icon height as a percentage of the unit frame's own height."])
@@ -880,98 +755,13 @@ local function BuildClassBuff(content, options)
 	PlacementRow(content, options, size.Slider, false)
 end
 
----@param content table
----@param options FrameAurasTargetOptions
-local function BuildTargetFocus(content, options)
-	local blurb = mini:TextBlock({
-		Parent = content,
-		Lines = {
-			L["Buffs take the first row and debuffs the second, with the debuffs moving up when the target has no buffs."],
-		},
-	})
-
-	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
-	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
-
-	-- The last two only bite where they mean anything, so a purge target still shows its buffs and
-	-- a friend still shows every debuff on them.
-	local top = CheckboxRow(content, options, {
-		{
-			Key = "Enabled",
-			Label = L["Enable"],
-			Tooltip = L["Replaces Blizzard's auras on the target and focus frames with these ones."],
-		},
-		{
-			Key = "Filtered",
-			Label = L["Filtered"],
-			Tooltip = L["Shows only the spells picked on the Spells tab."],
-		},
-		{
-			Key = "ShortBuffsOnly",
-			Label = L["Only short buffs"],
-			Tooltip = L["Hides buffs that run longer than two minutes, which is most of what a target is carrying around."],
-		},
-		{
-			Key = "MyBuffs",
-			Label = L["My buffs"],
-			Tooltip = L["On a unit you can help, shows only the buffs you cast yourself."],
-		},
-		{
-			Key = "MyDebuffs",
-			Label = L["My debuffs"],
-			Tooltip = L["On a unit you cannot help, shows only the debuffs you applied yourself."],
-		},
-	}, blurb)
-
-	local size = Slider(content, options, "TargetFocus", "Size", L["Icon size"],
-		L["Icon height in pixels."])
-	size.Slider:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -SLIDER_TOP_GAP)
-
-	local maxIcons = Slider(content, options, "TargetFocus", "MaxIcons", L["Max icons"],
-		L["How many icons each row may show at once."])
-	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", columnWidth, 0)
-
-	local perRow = Slider(content, options, "TargetFocus", "PerRow", L["Icons per row"],
-		L["How many icons fit on one row before the next one starts."])
-	perRow.Slider:SetPoint("TOPLEFT", size.Slider, "BOTTOMLEFT", 0, -SLIDER_ROW_GAP)
-
-	local fontScale = Slider(content, options, "TargetFocus", "FontScale", L["Font Scale"],
-		L["Scales this row's countdown and stack count text."])
-	fontScale.Slider:SetPoint("TOPLEFT", perRow.Slider, "TOPLEFT", columnWidth, 0)
-
-	local purge = Divider(content, L["Purgeable buffs"], perRow.Slider)
-
-	local purgeGlow = Checkbox(content, options, "PurgeGlow", L["Purge glow"],
-		L["Lights up the buffs on an enemy that you can take off, and puts them first in the row."])
-	purgeGlow:SetPoint("TOPLEFT", purge, "BOTTOMLEFT", 0, -verticalSpacing)
-
-	local swatch = mini:ColorSwatch({
-		Parent = content,
-		LabelText = L["Glow colour"],
-		Tooltip = L["The colour a buff you can take off an enemy lights up in."],
-		HasOpacity = false,
-		GetValue = function()
-			local color = options.PurgeColor
-
-			return color.R, color.G, color.B, 1
-		end,
-		SetValue = function(r, g, b)
-			local color = options.PurgeColor
-			color.R, color.G, color.B = r, g, b
-			config:Apply(moduleName.FrameAuras)
-		end,
-	})
-
-	swatch:SetPoint("TOPLEFT", purgeGlow, "TOPLEFT", switchColumnWidth, 0)
-end
-
 ---@param panel table
 function M:Build(panel)
 	columnWidth = mini:ColumnWidth(COLUMNS, 0, 0)
 	controlWidth = columnWidth - horizontalSpacing
 	tripleColumnWidth = mini:ColumnWidth(TRIPLE_COLUMNS, 0, 0)
 	tripleControlWidth = tripleColumnWidth - horizontalSpacing
-	switchColumnWidth = mini:ColumnWidth(SWITCH_COLUMNS, 0, 0)
+	switchColumnWidth = mini:ColumnWidth(helpers.SwitchColumns, 0, 0)
 
 	local db = mini:GetSavedVars()
 	local options = db.Modules.FrameAuras
@@ -1005,12 +795,6 @@ function M:Build(panel)
 		classbuff = function(content) BuildClassBuff(content, options.ClassBuff) end,
 		spells = BuildSpells,
 	}
-
-	-- Leads the page when it comes back; see TargetAuras for what it is waiting on.
-	if targetAuras.Available then
-		table.insert(tabs, 1, { Key = "target", Title = L["Target & Focus"] })
-		builders.target = function(content) BuildTargetFocus(content, options.TargetFocus) end
-	end
 
 	local tabCtrl = mini:CreateTabs({
 		Parent = tabContainer,

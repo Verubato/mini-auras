@@ -100,8 +100,7 @@ M.FrameAuras = {
 	Kick = 1766, -- Kick
 	Important = 31884,   -- Avenging Wrath
 	Defensive = 33206,   -- Pain Suppression
-	-- A magic buff worth taking off an enemy, for the purge glow. Leads the buff row in the
-	-- preview the way the purgeable group leads the live one.
+	-- A magic buff worth taking off an enemy, for the purge glow.
 	Purgeable = 1459,    -- Arcane Intellect
 }
 

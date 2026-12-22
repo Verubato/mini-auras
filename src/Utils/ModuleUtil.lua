@@ -38,6 +38,7 @@ local ModuleName = {
 	Trinkets = "Trinkets",
 	ImportantAuras = "ImportantAuras",
 	FrameAuras = "FrameAuras",
+	TargetFocusAuras = "TargetFocusAuras",
 	PersonalAuras = "PersonalAuras",
 }
 

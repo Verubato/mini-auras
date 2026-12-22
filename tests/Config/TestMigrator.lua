@@ -2885,3 +2885,74 @@ fw.describe("Migrator - the v88 step on an imported payload", function()
 		assert(payload.Modules.FrameAuras.Enabled.Raid == true, "all on")
 	end)
 end)
+
+fw.describe("Migrator - the v89 Target & Focus move", function()
+	---@param on boolean The old switch.
+	local function Old(on)
+		return {
+			Modules = {
+				FrameAuras = {
+					Enabled = { World = true, Arena = false, BattleGrounds = true, Dungeons = true, Raid = true },
+					TargetFocus = { Enabled = on, Size = 30, Buffs = { EnableNumbers = false } },
+				},
+			},
+		}
+	end
+
+	fw.it("moves the settings and leaves no key behind", function()
+		local vars = Old(true)
+		vars.Version = 88
+
+		assert(migrator:UpgradeToVersion89(vars) == true)
+
+		local moved = vars.Modules.TargetFocusAuras
+
+		fw.is_nil(vars.Modules.FrameAuras.TargetFocus, "no orphan")
+		assert(moved.Size == 30 and moved.Buffs.EnableNumbers == false, "the settings came across")
+		assert(moved.Enabled.World == true and moved.Enabled.Arena == false, "on where it could run")
+		assert(vars.Version == 89)
+	end)
+
+	fw.it("stays off where the old switch was off", function()
+		local vars = Old(false)
+		vars.Version = 88
+
+		migrator:UpgradeToVersion89(vars)
+
+		assert(vars.Modules.TargetFocusAuras.Enabled.World == false)
+	end)
+
+	fw.it("moves every stored profile, including one that never held the part", function()
+		local vars = { Version = 88, Modules = {}, Profiles = { Old = Old(true), Bare = { Modules = {} } } }
+
+		migrator:UpgradeToVersion89(vars)
+
+		assert(vars.Profiles.Old.Modules.TargetFocusAuras.Size == 30)
+		fw.is_nil(vars.Profiles.Old.Modules.FrameAuras.TargetFocus)
+		assert(vars.Profiles.Bare.Modules.TargetFocusAuras.Enabled.Raid == false, "the table is there to switch to")
+		assert(vars.Profiles.Bare.Modules.TargetFocusAuras.Buffs.EnableNumbers == true)
+	end)
+
+	fw.it("refuses to run against the wrong source version", function()
+		local vars = Old(true)
+		vars.Version = 87
+
+		assert(migrator:UpgradeToVersion89(vars) == false)
+		assert(vars.Modules.FrameAuras.TargetFocus ~= nil, "and moves nothing")
+	end)
+end)
+
+fw.describe("Migrator - the v89 step on an imported payload", function()
+	fw.it("moves the settings in a payload carrying Modules at the top level", function()
+		local payload = {
+			Modules = { FrameAuras = { Enabled = { World = true }, TargetFocus = { Enabled = true, Size = 30 } } },
+		}
+
+		local applied = migrator:MigrateProfilePayload(payload, 88)
+
+		assert(applied == true, "the payload migrates")
+		assert(payload.Modules.TargetFocusAuras.Size == 30, "into the new module")
+		assert(payload.Modules.TargetFocusAuras.Enabled.World == true, "still on where it was")
+		fw.is_nil(payload.Modules.FrameAuras.TargetFocus, "no orphan")
+	end)
+end)

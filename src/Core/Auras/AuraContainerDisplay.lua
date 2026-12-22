@@ -45,6 +45,7 @@ local STYLE_FIELDS = {
 	"BorderWithoutDispelType",
 	"Glow",
 	"GlowStealableOnly",
+	"GlowDispelTypes",
 	"FontScale",
 	"ShowTooltips",
 	"Pandemic",
@@ -2571,7 +2572,9 @@ end
 ---StoreStyle, never by a caller.
 ---@field GlowStealableOnly boolean? Narrow the glow to buffs the player can steal or purge, in
 ---StealableColor. Ignored on a client without the engine's stealable filter.
----@field StealableColor number[]? {r, g, b} the stealable-only glow takes. Copied component-wise
+---@field GlowDispelTypes table<string, boolean>? Narrow the glow to helpful auras of these dispel
+---types, in StealableColor. Compared by reference, so a changed set has to be a new table.
+---@field StealableColor number[]? {r, g, b} the narrowed glow takes. Copied component-wise
 ---like GlowColor, so callers may pass a reused scratch.
 ---@field LabelFontSize number? Text size for a Label display's fontstrings (default 20). Resolved
 ---from the global db by StoreStyle, never by a caller.

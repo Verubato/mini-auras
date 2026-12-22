@@ -44,11 +44,17 @@ local ENABLE_ROW = {
 	},
 }
 local SPELL_ICON_SIZE = 18
+-- Every row of switches is laid on the same grid, whether it fills it or not, so a switch sits
+-- in the same place from one page to the next.
+local SWITCH_COLUMNS = 4
+-- What one line of switches costs, for a row that wraps onto a second.
+local SWITCH_ROW_HEIGHT = 20
 
 ---@class PanelHelpers
 local M = {}
 
 addon.Config.PanelHelpers = M
+M.SwitchColumns = SWITCH_COLUMNS
 
 local function ColorModeText(mode)
 	if mode == COLOR_MODE.Dispel then
@@ -108,6 +114,118 @@ function M:BuildEnableRow(parent, anchor, enabled, tooltips, settingsKey)
 	end
 
 	return first
+end
+
+---@param parent table
+---@param text string
+---@param below table?
+---@return table
+function M:BuildDivider(parent, text, below)
+	local divider = mini:Divider({ Parent = parent, Text = text })
+
+	divider:SetPoint("LEFT", parent, "LEFT", 0, 0)
+	divider:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+
+	if below then
+		divider:SetPoint("TOP", below, "BOTTOM", 0, -verticalSpacing * 2)
+	else
+		divider:SetPoint("TOP", parent, "TOP", 0, 0)
+	end
+
+	return divider
+end
+
+---A checkbox over one boolean setting of an option table.
+---@param parent table
+---@param options table
+---@param key string
+---@param label string
+---@param tooltip string
+---@param excludes string? A key on the same table this one clears when it turns on.
+---@param settingsKey string ModuleName value scoping the refresh to the module that changed.
+---@return table
+function M:BuildSwitch(parent, options, key, label, tooltip, excludes, settingsKey)
+	local checkbox
+
+	checkbox = mini:Checkbox({
+		Parent = parent,
+		LabelText = label,
+		Tooltip = tooltip,
+		GetValue = function()
+			return options[key] == true
+		end,
+		SetValue = function(value)
+			options[key] = value == true
+
+			if options[key] and excludes then
+				options[excludes] = false
+			end
+
+			config:Apply(settingsKey)
+
+			-- The paired switch, if this row wired one on, paints from the same table but has no
+			-- way to notice this one wrote to it.
+			if checkbox.__pairedControl then
+				checkbox.__pairedControl.MiniRefresh()
+			end
+		end,
+	})
+
+	return checkbox
+end
+
+---Lays a tab's switches across the shared grid, where a spec's Excludes names another key on the row
+---that switching this one on clears.
+---@param parent table
+---@param options table
+---@param specs { Key: string, Label: string, Tooltip: string, Excludes: string?, Options: table? }[]
+---@param anchor table? Frame the row hangs below; nil pins it to the page's top left.
+---@param settingsKey string ModuleName value scoping the refresh to the module that changed.
+---@return table bottomLeft The switch that starts the last line.
+---@return table<string, table> byKey Every switch of the row by its key.
+function M:BuildSwitchRow(parent, options, specs, anchor, settingsKey)
+	local width = mini:ColumnWidth(SWITCH_COLUMNS, 0, 0)
+	local first
+	-- The switch starting the last line, which the section below hangs off.
+	local bottomLeftIndex = 1 + SWITCH_COLUMNS * math.floor((#specs - 1) / SWITCH_COLUMNS)
+	local bottomLeft
+	local byKey = {}
+
+	for index, spec in ipairs(specs) do
+		local checkbox = M:BuildSwitch(parent, spec.Options or options, spec.Key, spec.Label, spec.Tooltip,
+			spec.Excludes, settingsKey)
+		byKey[spec.Key] = checkbox
+		-- Past the grid's width the row wraps rather than squeezing another column in, so the
+		-- switches on a longer tab still line up with the ones on a shorter one.
+		local column = (index - 1) % SWITCH_COLUMNS
+		local row = math.floor((index - 1) / SWITCH_COLUMNS)
+
+		if index == 1 then
+			first = checkbox
+
+			if anchor then
+				checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -verticalSpacing)
+			else
+				checkbox:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+			end
+		else
+			checkbox:SetPoint("TOPLEFT", first, "TOPLEFT",
+				width * column, -row * (SWITCH_ROW_HEIGHT + verticalSpacing))
+		end
+
+		if index == bottomLeftIndex then
+			bottomLeft = checkbox
+		end
+	end
+
+	-- Wired after the loop, since an Excludes spec can name a key built later in the same row.
+	for _, spec in ipairs(specs) do
+		if spec.Excludes and byKey[spec.Excludes] then
+			byKey[spec.Key].__pairedControl = byKey[spec.Excludes]
+		end
+	end
+
+	return bottomLeft, byKey
 end
 
 ---A slider bound to one numeric option: clamps the input, skips writes that change nothing,

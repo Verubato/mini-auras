@@ -17,6 +17,7 @@ local MODULE_NAMES = {
 	"AllyKickTrackerModule",
 	"ImportantAurasModule",
 	"FrameAurasModule",
+	"TargetFocusAurasModule",
 	"PersonalAurasModule",
 	"TrinketsModule",
 }

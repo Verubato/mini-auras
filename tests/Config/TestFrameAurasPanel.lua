@@ -423,7 +423,8 @@ fw.describe("Frame Auras page - the pandemic glow", function()
 		addon.Config:EnsureWindow()
 
 		local pandemic = SwitchFor(addon, addon.L["Pandemic glow"])
-		local reverse = SwitchFor(addon, addon.L["Reverse swipe"])
+		-- Both aura rows offer a reverse swipe, so it is looked for on the pandemic switch's tab.
+		local reverse = SwitchOnTabWith(addon, addon.L["Reverse swipe"], addon.L["Pandemic glow"])
 
 		fw.not_nil(pandemic, "the switch is on the page")
 		fw.not_nil(reverse, "next to the reverse swipe")

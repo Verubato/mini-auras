@@ -3,7 +3,7 @@ local _, addon = ...
 
 ---@class Db
 local dbDefaults = {
-	Version = 88,
+	Version = 89,
 	Profiles = {},
 	ActiveProfile = "Default",
 	AutoSwitch = {},
@@ -664,10 +664,8 @@ local dbDefaults = {
 				ShowTooltips = false,
 			},
 		},
-		-- Stands in for Blizzard's own aura rows on the party, raid, target and focus frames, and
-		-- marks a group member who is missing the buff the player's class brings. Each half carries
-		-- its own switch, since replacing the raid frame buffs rarely means wanting the target
-		-- frame taken over too.
+		-- Stands in for Blizzard's own aura rows on the party and raid frames, and marks a group
+		-- member who is missing the buff the player's class brings.
 		--
 		-- Every part switch here is off to start with, because the module takes frames the game
 		-- already draws on.
@@ -778,29 +776,35 @@ local dbDefaults = {
 				Offset = { X = -2, Y = -2 },
 				-- No grow direction, because one mark per frame has nothing to grow.
 			},
-
-			---@class FrameAurasTargetOptions
-			TargetFocus = {
-				Enabled = false,
-				-- Pixels rather than a share of the frame, which is a fixed size here.
-				Size = 22,
-				MaxIcons = 6,
-				PerRow = 6,
-				FontScale = 1.0,
-				-- On, like the group buff row: a friendly target's buffs are worth narrowing to the
-				-- tracked list. It only bites there either way, since a spell-id map is identity
-				-- gated and the engine skips it for a helpful aura on a unit you cannot assist.
-				Filtered = true,
-				ShortBuffsOnly = true,
-				-- Each only bites where it means anything: your own buffs on a unit you can help,
-				-- your own debuffs on one you cannot. An enemy still shows the buffs worth purging.
-				MyBuffs = true,
-				MyDebuffs = true,
-				-- Costs nothing to leave on, since the filter behind it answers "a dispel type you
-				-- can remove" and a class with no purge never lights an icon up.
-				PurgeGlow = true,
-				PurgeColor = { R = 0.35, G = 0.7, B = 1 },
+		},
+		-- Stands in for Blizzard's aura rows on the target and focus frames.
+		---@class TargetFocusAurasModuleOptions
+		TargetFocusAuras = {
+			-- All off to start with, because the module takes frames the game already draws on.
+			Enabled = {
+				World = false,
+				Arena = false,
+				BattleGrounds = false,
+				Dungeons = false,
+				Raid = false,
 			},
+			-- Pixels rather than a share of the frame, which is a fixed size here.
+			Size = 22,
+			MaxIcons = 6,
+			PerRow = 6,
+			FontScale = 1.0,
+			-- The engine skips a spell-id map on a unit you cannot assist.
+			Filtered = true,
+			ShortBuffsOnly = true,
+			-- Each only bites where it means anything: your own buffs on a unit you can help,
+			-- your own debuffs on one you cannot. An enemy still shows the buffs worth purging.
+			MyBuffs = true,
+			MyDebuffs = true,
+			-- Costs nothing to leave on, since a class with no purge never lights an icon up.
+			PurgeGlow = true,
+			PurgeColor = { R = 0.35, G = 0.7, B = 1 },
+			-- The countdown text on the buff row. Debuffs have no switch.
+			Buffs = { EnableNumbers = true },
 		},
 		---@class PersonalAurasModuleOptions
 		---@field Groups PersonalAuraGroup[] User-authored groups. Opaque to CleanTable, which would otherwise strip every entry against the empty template. See Config/Migrator.

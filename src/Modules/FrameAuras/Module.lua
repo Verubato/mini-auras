@@ -4,10 +4,9 @@ local _, addon = ...
 -- Loaded before this file in TOC order.
 local partyAuras = addon.Modules.FrameAuras.PartyAuras
 local classBuff = addon.Modules.FrameAuras.ClassBuff
-local targetAuras = addon.Modules.FrameAuras.TargetAuras
 
--- The buff and debuff rows on the party and raid frames, the missing class buff mark on the same
--- frames, and the rows on the target and focus frames. Each carries its own switch.
+-- The buff and debuff rows on the party and raid frames, and the missing class buff mark on the
+-- same frames. Each carries its own switch.
 --
 -- No ModuleLifecycle. The parts run their own enable edges, and each asks ModuleUtil.
 --
@@ -19,7 +18,7 @@ local M = {}
 addon.Modules.FrameAuras.Module = M
 addon.Modules.FrameAurasModule = M
 
-local parts = { partyAuras, classBuff, targetAuras }
+local parts = { partyAuras, classBuff }
 
 ---@param value boolean
 local function SetTestMode(value)

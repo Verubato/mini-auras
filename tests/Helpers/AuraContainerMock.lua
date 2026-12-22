@@ -668,6 +668,11 @@ local function NewAuraContainer(name, parent, template)
 		group.sortMethod, group.sortDirection = method, direction
 	end
 
+	-- A container carries the client's layout aspect from its first aura group.
+	function container:HasAnyForbiddenAspects()
+		return next(container._groups) ~= nil
+	end
+
 	function container:SetFlowLayoutAxis(axis)
 		container._flowAxis = axis
 	end

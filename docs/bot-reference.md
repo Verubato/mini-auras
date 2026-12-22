@@ -84,8 +84,8 @@ itself, so testing inside a battleground reads the Battlegrounds tick whichever 
 Left sidebar, grouped under four headings. Bracketed names are the sidebar labels where they
 differ from the page title.
 
-**General:** Home, Personal Auras, Important Auras, Frame Auras, Alerts,
-Nameplates, Portraits.
+**General:** Home, Personal Auras, Important Auras, Frame Auras, Target &
+Focus, Alerts, Nameplates, Portraits.
 
 **Crowd Control:** CC, Pet CC, Healer, Trinkets (= Party Trinkets).
 
@@ -110,7 +110,7 @@ Dungeons, Raid**. Which one applies:
 
 Player housing is the exception to all of it: a module carrying an "Enable in" row is off inside a
 house, plot or neighbourhood whatever the checkboxes say (housing counted as a dungeon before
-5.10.3). Test mode still previews there. Frame Auras is off there too.
+5.10.3). Test mode still previews there. Frame Auras and Target & Focus are off there too.
 
 A module that "does not work" somewhere is usually just switched off for that content type.
 Exceptions: Portraits and Party Trinkets have a single **Enabled** switch; Enemy Kicks is
@@ -303,7 +303,8 @@ pull ends.
   global value: Pet CC, Healer (labelled **Icon Text Scale** there, so it is not confused with
   the warning line's **Text Size**), Nameplates, Alerts, Portraits, Party Trinkets, Ally Kicks,
   and Enemy Kicks. CC and Important Auras carry one per sub-tab, beside that tab's Icon Padding.
-  Frame Auras carries one per row and Personal Auras one per group.
+  Frame Auras carries one per row, Target & Focus one for both of its rows, and Personal Auras one
+  per group.
 - **Font** (Misc, since 5.17.0) sets the face that text is drawn in; see "Font" above.
 - **Disable Swipe** (Misc, off by default) removes the cooldown pie animation everywhere;
   timer text stays. The swipe is drawn at 70% black since 5.21.0, a little lighter than before,
@@ -737,11 +738,9 @@ the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Fr
 groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
 they had, and a row the player had off is never turned on.
 
-Four sub-tabs. The first three each carry their own switch, and **all three ship switched off**; Spells is the buff whitelist the Buffs tab filters against.
-
-A fourth part, the target and focus rows, is built but held back and has no sub-tab: it needs the
-icon cap to sit on the aura container rather than on each group inside it. The game does not offer
-that yet (still missing in 12.1.7), and Blizzard has given no date for it.
+Four sub-tabs: Buffs, Debuffs, Missing Buff, and Spells. The first three each carry their own
+switch, and **all three ship switched off**. Spells is the buff whitelist that the Buffs tab and
+the Target & Focus page filter against.
 
 **Buffs sub-tab.** Replaces the buff row on the party and raid frames, shipping in the bottom right
 corner growing left and wrapping upward. The Anchor, Grow, and Offset X/Y controls move it
@@ -813,8 +812,7 @@ shows.
 - **Centre stacks** (off) - as on the Buffs tab.
 - **Reverse swipe** (on) - as on the Buffs tab.
 
-**Font Scale** on either tab scales that row's countdown and stack count, and the target and focus
-rows carry the same slider on their own tab once that part is switched on.
+**Font Scale** on either tab scales that row's countdown and stack count.
 
 The Under 1min switch is about the row rather than a category of it, so a stun that has run past
 a minute is dropped exactly as a debuff would be. The boss and role partition at the head of the
@@ -845,9 +843,6 @@ PvP matches, so the marks hide there and come back when the restriction lifts.
   controls the two rows carry. No Grow setting: marks drawn side by side pack inward from a corner
   anchor and stay centred on a centre anchor.
 
-The held-back target and focus part has icon size 12-40 px (default 22), max icons 1-12 (default
-6), icons per row 1-12 (default 6), and font scale 0.5-2.0 (default 1.0).
-
 **Spells sub-tab.** The buff whitelist the Buffs tab's **Filtered** switch draws from; with that
 switch off, every buff reaches the corner. A sidebar of sections, one per class that has tracked
 heal-over-time or shield spells, then Custom. Each spell is a checkbox with its icon. Custom spells
@@ -872,6 +867,41 @@ This row carries no caption of its own, since it draws inside a frame that alrea
 Icons here go through the same rendering as every other module, so the global Miscellaneous
 settings (font, icon zoom, cooldown swipe, countdown colours) and Masque skins apply. The Masque
 sub-group is called "Frame Auras".
+
+---
+
+## Target & Focus
+
+Sidebar: General > Target & Focus. Replaces Blizzard's auras on the target and focus frames. Buffs
+take the first row and debuffs the second, with the debuffs moving up when the unit has no buffs.
+The cast bar moves below these rows once the game allows it, which is after it has first hung the
+bar under its own auras. A bar another addon has placed stays where it is. While target of target
+shows, the rows wrap sooner to stay clear of it, and the cast bar only moves if the game would have
+hung it under its own auras. With buffs on top, the rows sit above the frame, wrap upwards, and
+clear the threat number, and the cast bar stays where the game puts it. A friendly unit never gets
+the purge glow, even one you cannot assist. The game's own icons are invisible but still take the
+mouse, so an empty spot under the frame can show a tooltip for a buff the filters hide.
+
+- **Enable in** - World, Arena, Battlegrounds, Dungeons, and Raids, **all off** by default. It is
+  its own module, so it works with every Frame Auras part switched off. Test mode previews the rows
+  once at least one place is ticked, wherever you are standing.
+- Icon size 12-40 px (default 22), max icons 1-12 for each row (default 6), icons per row 1-12
+  (default 6), and font scale 0.5-2.0 (default 1.0).
+- **Filtered** (on) - on a friendly unit, show only the buffs ticked on the Spells tab under
+  Frame Auras.
+  An enemy shows all of its buffs.
+- **Only short buffs** (on) - hides buffs that run longer than two minutes.
+- **My buffs** (on) - on a unit you can help, only the buffs you cast yourself.
+- **My debuffs** (on) - on a unit you cannot help, only the debuffs you applied yourself.
+- **Show buff numbers** (on) - the countdown text on the buffs. Debuffs always show theirs. The
+  global **Disable Numbers** in Misc still takes the text off everywhere.
+- **Purge glow** (on) plus a **Glow colour** (light blue, 0.35/0.7/1) - lights up the buffs on an
+  enemy that you can take off. It goes by the dispel spells your character or pet knows (such as
+  Dispel Magic, Purge, Spellsteal, Devour Magic, Soothe, or Tranquilizing Shot) and the buff's
+  dispel type, not by the game's stealable highlight. A friendly unit's buffs never glow.
+
+**Test mode.** The preview is a row of stand-in icons drawn where the live rows are, with one
+buff lit to show the purge glow. The Masque sub-group is called "Target & Focus".
 
 ---
 
@@ -1381,8 +1411,8 @@ skinning).
 ### Masque
 
 Icons register under the Masque addon group **MiniAuras**, in sub-groups named Crowd Control,
-Healer Crowd Control, Alerts, Nameplates, Important Auras, Frame Auras, Personal Auras,
-Trinkets, and Enemy Kicks.
+Healer Crowd Control, Alerts, Nameplates, Important Auras, Frame Auras, Target & Focus,
+Personal Auras, Trinkets, and Enemy Kicks.
 
 The addon group used to be MiniCC, and several sub-groups carried older module names. Masque
 stores a skin choice against the group name, so a skin picked before the rename stays on the old
@@ -1594,10 +1624,13 @@ resized while aura data stayed secret, so the match ran with a mix of both sizes
 Auras now keep a display per setting group, so the right size is ready when the switch happens.
 
 **"Frame Auras does nothing."** All three parts ship switched off, so start with the Enable switch
-on the Buffs, Debuffs or Missing Buff tab. The buff and debuff rows replace Blizzard's **compact**
+on the Buffs, Debuffs, or Missing Buff tab. The buff and debuff rows replace Blizzard's **compact**
 party and raid frames only: a player on the standard party frames sees no change from them, and
 neither row draws at all while DandersFrames has replaced the compact frames. The missing buff mark
 is the one part that also reaches the standard party frames.
+
+**"Target & Focus does nothing."** It ships switched off everywhere, so tick the places under
+**Enable in** on its page.
 
 **"Blizzard's own buffs are still there" / "they came back on their own."** Switching a row on sets
 the matching cvar (`raidFramesDisplayBuffs`, `raidFramesDisplayDebuffs`) to 0, and switching it off

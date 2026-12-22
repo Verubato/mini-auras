@@ -52,93 +52,17 @@ end
 _G.CompactPartyFrame = partyContainer
 _G.CompactPartyFrameMember1 = memberFrame
 
--- What the client has its own container set to, and what it has to be left holding again.
-local BLIZZARD_MAX_BUFFS = 4
-local BLIZZARD_MAX_DEBUFFS = 3
-
--- Blizzard's own aura container on the target frame. The counts and the unit are modelled although
--- the module has no business writing them, because a test that only watched the switch it is
--- allowed to throw would not notice it throwing the others.
-local blizzardAuras = {}
-
-function blizzardAuras:Reset()
-	self._enabled = true
-	self._shown = true
-	self._maxBuffs = BLIZZARD_MAX_BUFFS
-	self._maxDebuffs = BLIZZARD_MAX_DEBUFFS
-	self._unit = "target"
-end
-
-function blizzardAuras:SetEnabled(enabled)
-	self._enabled = enabled
-end
-
-function blizzardAuras:SetMaxBuffs(count)
-	self._maxBuffs = count
-end
-
-function blizzardAuras:SetMaxDebuffs(count)
-	self._maxDebuffs = count
-end
-
-function blizzardAuras:SetUnit(unit)
-	self._unit = unit
-end
-
-function blizzardAuras:IsEnabled()
-	return self._enabled
-end
-
-function blizzardAuras:SetShown(shown)
-	self._shown = shown
-end
-
-function blizzardAuras:Show()
-	self._shown = true
-end
-
-function blizzardAuras:Hide()
-	self._shown = false
-end
-
-function blizzardAuras:IsShown()
-	return self._shown
-end
-
-blizzardAuras:Reset()
-
--- Where the client itself hangs the cast bar, which the rows take over and have to give back.
-local CASTBAR_HOME = { Point = "TOP", RelativePoint = "BOTTOM", X = 0, Y = -5 }
-
--- The target frame, carrying the two things the rows take over: the client's aura container and its
--- cast bar. Set up by hand for the same reason the party frame above is.
-local targetFrame = _G.CreateFrame("Frame", "TargetFrame", _G.UIParent)
-
-targetFrame.GetAuraContainer = function()
-	return blizzardAuras
-end
-
-targetFrame.ConfigureAuraContainer = function() end
-targetFrame.spellbar = _G.CreateFrame("Frame", nil, targetFrame)
-targetFrame.spellbar:SetPoint(CASTBAR_HOME.Point, targetFrame, CASTBAR_HOME.RelativePoint,
-	CASTBAR_HOME.X, CASTBAR_HOME.Y)
-
-_G.TargetFrame = targetFrame
-
 env.loadModule("src/Core/Display/Pixels.lua")
 env.loadModule("src/Core/Auras/TrackedBuffs.lua")
 env.loadModule("src/Core/Auras/ClassBuffs.lua")
+env.loadModule("src/Core/Auras/EnemyDispels.lua")
 env.loadModule("src/Modules/FrameAuras/Spells.lua")
 env.loadModule("src/Modules/FrameAuras/PartyAuras.lua")
 env.loadModule("src/Modules/FrameAuras/ClassBuff.lua")
-env.loadModule("src/Modules/FrameAuras/TargetAuras.lua")
 env.loadModule("src/Modules/FrameAuras/Module.lua")
 
 local spells = env.addon.Modules.FrameAuras.Spells
 local partyAuras = env.addon.Modules.FrameAuras.PartyAuras
-local targetAuras = env.addon.Modules.FrameAuras.TargetAuras
--- Read before any describe switches it on, so the shipped answer is what gets asserted.
-local TARGET_ROWS_SHIPPED = targetAuras.Available
 local module = env.addon.Modules.FrameAurasModule
 local testSpells = env.addon.Core.TestSpells
 local trackedBuffs = env.addon.Core.TrackedBuffs
@@ -1120,6 +1044,8 @@ testSpells.FillContainer = function(self, container, previewSpells, startSlot, f
 		Spells = captured,
 		Frame = container.Frame,
 		Lead = fillOptions.LeadCount,
+		StartSlot = startSlot,
+		Glow = fillOptions.Glow,
 		Count = fillOptions.Count,
 		HideNumbers = fillOptions.HideNumbers,
 		FontScale = fillOptions.FontScale,
@@ -5296,507 +5222,6 @@ fw.describe("Frame Auras - how big the count on one row is", function()
 	end)
 end)
 
----The two buff groups the target and focus rows draw through. The purgeable ones lead so they can
----carry the glow: which icons light up is decided by which group they land in, an aura's own dispel
----type being unreadable.
-local BUFF_GROUP = "TargetBuffs"
-local BUFF_PURGE_GROUP = "TargetBuffsPurge"
-local TARGET_DEBUFF_GROUP = "TargetDebuffs"
-local PURGE_FILTER = "HELPFUL|RAID_PLAYER_DISPELLABLE"
-local PLAIN_BUFF_FILTER = "HELPFUL|!RAID_PLAYER_DISPELLABLE"
-
----The container carrying the buff groups on a target or focus frame.
----@param frame table
----@return table?
-local function BuffContainer(frame)
-	for _, candidate in ipairs(acm.frames) do
-		if candidate._type == "AuraContainer" and candidate:GetParent() == frame
-			and candidate._groups[BUFF_GROUP] then
-			return candidate
-		end
-	end
-
-	return nil
-end
-
----The container carrying the debuff group on a target or focus frame.
----@param frame table
----@return table?
-local function DebuffContainer(frame)
-	for _, candidate in ipairs(acm.frames) do
-		if candidate._type == "AuraContainer" and candidate:GetParent() == frame
-			and candidate._groups[TARGET_DEBUFF_GROUP] then
-			return candidate
-		end
-	end
-
-	return nil
-end
-
----The glow overlay on a group's first button, which is where the purge colour lands. Found by the
----texture field rather than by name: it is the only child frame the display builds one on.
----@param container table
----@param groupKey string
----@return table?
-local function GlowOn(container, groupKey)
-	local group = container._groups[groupKey]
-	local button = group and group.buttons[1]
-
-	if not button then
-		return nil
-	end
-
-	for _, candidate in ipairs(acm.frames) do
-		if candidate._parent == button and candidate.Texture then
-			return candidate
-		end
-	end
-
-	return nil
-end
-
--- The target and focus rows are finished but held back until 12.1.5, when a container can carry
--- its own icon cap. The describes after this one switch them on to test what will ship then.
--- This one has to come first, because a container is never destroyed, so once a later describe
--- has built the rows once, "nothing is built" could not be told from "something was built
--- earlier".
-fw.describe("Frame Auras - the target rows this build holds back", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = false
-		options.TargetFocus.Enabled = true
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("draws nothing, even for a profile that saved the switch on", function()
-		assert(not BuffContainer(targetFrame), "no buff row is built")
-		assert(not DebuffContainer(targetFrame), "and no debuff row either")
-	end)
-
-	fw.it("leaves the client's own container and cast bar alone", function()
-		local point, relativeTo, relativePoint = targetFrame.spellbar:GetPoint(1)
-
-		assert(blizzardAuras:IsEnabled() and blizzardAuras:IsShown(),
-			"Blizzard keeps drawing the auras it always did")
-		assert(relativeTo == targetFrame and point == CASTBAR_HOME.Point
-			and relativePoint == CASTBAR_HOME.RelativePoint, "and the cast bar stays where it was")
-	end)
-end)
-
-fw.describe("Frame Auras - the purge glow on the target row", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-		options.TargetFocus.PurgeGlow = true
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("splits the buff row so the purgeable ones can be told apart", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local purge = assert(container._groups[BUFF_PURGE_GROUP], "and a group for the purgeable ones")
-
-		assert(purge.filterString == PURGE_FILTER,
-			"the purgeable group asks for what this player can remove, got " .. tostring(purge.filterString))
-		assert(container._groups[BUFF_GROUP].filterString == PLAIN_BUFF_FILTER,
-			"and the plain group gives them up, so no buff is drawn twice")
-		assert(purge.maxFrameCount == options.TargetFocus.MaxIcons,
-			"the purgeable group carries the row's own budget, got " .. tostring(purge.maxFrameCount))
-	end)
-
-	fw.it("lights the purgeable icons up in the chosen colour and leaves the rest plain", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local lit = assert(GlowOn(container, BUFF_PURGE_GROUP), "the purgeable buttons carry a glow")
-		local plain = assert(GlowOn(container, BUFF_GROUP), "so do the plain ones, hidden")
-
-		assert(lit:IsShown(), "the purgeable group's glow is on")
-		assert(not plain:IsShown(), "the rest of the row stays plain")
-
-		local color = options.TargetFocus.PurgeColor
-		local applied = assert(lit.Texture._lastArgs.SetVertexColor, "the glow took a colour")
-
-		assert(applied[1] == color.R and applied[2] == color.G and applied[3] == color.B,
-			"and it is the one the player picked")
-	end)
-
-	fw.it("hands the purgeable buffs back to the plain group when the glow is switched off", function()
-		options.TargetFocus.PurgeGlow = false
-		module:Refresh()
-
-		local container = assert(BuffContainer(targetFrame), "the target frame still has its buff row")
-
-		assert(container._groups[BUFF_PURGE_GROUP].maxFrameCount == 0,
-			"the purgeable group is closed rather than left drawing uncoloured icons")
-		assert(container._groups[BUFF_GROUP].filterString == "HELPFUL",
-			"and the plain group takes them back, so the row loses no icon")
-		assert(not GlowOn(container, BUFF_PURGE_GROUP):IsShown(), "nothing is lit up")
-	end)
-
-	fw.it("opens the purgeable group again when the glow comes back", function()
-		options.TargetFocus.PurgeGlow = false
-		module:Refresh()
-		options.TargetFocus.PurgeGlow = true
-		module:Refresh()
-
-		local container = assert(BuffContainer(targetFrame), "the target frame still has its buff row")
-		local purge = container._groups[BUFF_PURGE_GROUP]
-
-		-- The engine hands a group its buttons from the count it was declared with, so a group
-		-- born closed could never open. This is what says it was born open.
-		assert(purge.maxFrameCountAtCreation == options.TargetFocus.MaxIcons,
-			"it was declared with the full budget, got " .. tostring(purge.maxFrameCountAtCreation))
-		assert(purge.maxFrameCount == options.TargetFocus.MaxIcons, "and got it back")
-		assert(GlowOn(container, BUFF_PURGE_GROUP):IsShown(), "with the glow on it again")
-	end)
-
-	fw.it("moves both buff groups onto the unit the frame now holds", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-
-		options.TargetFocus.ShortBuffsOnly = true
-		module:Refresh()
-
-		local purge = container._groups[BUFF_PURGE_GROUP].candidateFilters
-		local plain = container._groups[BUFF_GROUP].candidateFilters
-
-		assert(purge and purge.maxDuration, "the purgeable group is filtered like the rest of the row")
-		assert(plain and plain.maxDuration, "and so is the plain one")
-
-		options.TargetFocus.ShortBuffsOnly = false
-	end)
-end)
-
-fw.describe("Frame Auras - the tracked buff list on an enemy target", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-		options.TargetFocus.Filtered = true
-		env.enemies.target = nil
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("narrows a friendly target's buffs to the tracked list", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local filters = container._groups[BUFF_GROUP].candidateFilters
-
-		assert(filters and filters.includeSpellIDs, "the row filters by spell id")
-	end)
-
-	fw.it("leaves the list off an enemy target, where it would reject every buff", function()
-		env.enemies.target = true
-		module:Refresh()
-
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local buff = next(spells:BuildSpellMap())
-
-		assert(acm.passesSpellIdFilters(container, BUFF_GROUP, { spellId = buff, isHelpful = true }),
-			"a tracked buff on an enemy still shows")
-
-		env.enemies.target = nil
-		module:Refresh()
-	end)
-
-	fw.it("takes the list off when a duel turns the target hostile", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-
-		env.enemies.target = true
-		FireUnit("UNIT_FLAGS", "target")
-		env.enemies.target = nil
-
-		fw.is_nil(container._groups[BUFF_GROUP].candidateFilters, "the row drops the list it cannot use")
-		module:Refresh()
-	end)
-
-	fw.it("ignores a flags change that leaves the target on the same side", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local setUnits = container._calls.SetUnit or 0
-
-		FireUnit("UNIT_FLAGS", "target")
-
-		fw.eq(container._calls.SetUnit or 0, setUnits, "a combat toggle re-reads nothing")
-	end)
-end)
-
-fw.describe("Frame Auras - how the target rows stack", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("puts the buffs above the debuffs", function()
-		local buffs = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local debuffs = assert(DebuffContainer(targetFrame), "and a debuff row")
-		local _, relativeTo = debuffs:GetPoint(1)
-
-		assert(relativeTo == buffs, "the debuff row hangs off the buff row, not the other way round")
-	end)
-
-	fw.it("drops the cast bar under the lower of the two rows", function()
-		local debuffs = assert(DebuffContainer(targetFrame), "the target frame got a debuff row")
-		local _, relativeTo = targetFrame.spellbar:GetPoint(1)
-
-		assert(relativeTo == debuffs, "the bar follows the bottom row, so it cannot cover it")
-	end)
-
-	fw.it("holds both rows to the corner they hang off", function()
-		local buffs = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local debuffs = assert(DebuffContainer(targetFrame), "and a debuff row")
-
-		-- A container sizes itself to its icons, so anything but the pinned corner drops the whole
-		-- row the moment a second line appears.
-		assert(buffs._flowAnchorPoint == "TOPLEFT",
-			"every buff icon hangs off the row's own corner, got " .. tostring(buffs._flowAnchorPoint))
-		assert(debuffs._flowAnchorPoint == "TOPLEFT",
-			"and every debuff icon too, got " .. tostring(debuffs._flowAnchorPoint))
-		assert(buffs:GetPoint(1) == "TOPLEFT" and debuffs:GetPoint(1) == "TOPLEFT",
-			"and each row hangs by that same corner, got " .. tostring(buffs:GetPoint(1)))
-	end)
-end)
-
-fw.describe("Frame Auras - how big the count on the target row is", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("draws it at the row's own share of the icon, like the group rows do", function()
-		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local ratio = StackRatioOn(container, BUFF_GROUP)
-
-		assert(ratio and ratio > SHARED_STACK_RATIO,
-			"these icons are small enough to need their own ratio too, got " .. tostring(ratio))
-	end)
-
-	fw.it("scales the text by the target row's own setting, not a group row's", function()
-		options.TargetFocus.FontScale = 1.5
-		options.Buffs.FontScale = 0.5
-
-		module:Refresh()
-		acm.tickAll(400)
-
-		local display = assert(DisplayBehind(BuffContainer(targetFrame)), "the target frame got a row")
-
-		fw.eq(display.Style.FontScale, 1.5, "the target row follows its own text size")
-
-		options.TargetFocus.FontScale = 1
-		options.Buffs.FontScale = 1
-	end)
-end)
-
-fw.describe("Frame Auras - the target preview rows", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-		options.TargetFocus.PurgeGlow = false
-
-		module:Refresh()
-		acm.tickAll(400)
-		ResetFills()
-	end)
-
-	fw.it("previews the text at the target row's own size", function()
-		options.TargetFocus.FontScale = 1.5
-		options.Buffs.FontScale = 0.5
-
-		module:StartTesting()
-
-		local target
-
-		for _, fill in ipairs(fills) do
-			if fill.Frame:GetParent() == targetFrame then
-				target = fill
-			end
-		end
-
-		assert(target, "the target frame previews something")
-		fw.eq(target.FontScale, 1.5, "the stand-in icons follow the target row's own slider")
-
-		module:StopTesting()
-		options.TargetFocus.FontScale = 1
-		options.Buffs.FontScale = 1
-	end)
-
-	fw.it("draws the whole icon budget, wrapped at the icons per row", function()
-		options.TargetFocus.MaxIcons = 10
-		options.TargetFocus.PerRow = 4
-
-		module:StartTesting()
-
-		local row = assert(RowOn(targetFrame), "the target frame got a preview row")
-
-		assert(row:GetUsedSlotCount() == 10,
-			"the budget above the line width still draws every icon, got " .. row:GetUsedSlotCount())
-		assert(LinesIn(row) == 3, "and wraps them four to a line, got " .. LinesIn(row))
-
-		module:StopTesting()
-		options.TargetFocus.MaxIcons = 6
-		options.TargetFocus.PerRow = 6
-	end)
-
-	fw.it("hangs every line off the left, the edge both live rows grow from", function()
-		options.TargetFocus.MaxIcons = 10
-		options.TargetFocus.PerRow = 4
-
-		module:StartTesting()
-
-		local row = assert(RowOn(targetFrame), "the target frame got a preview row")
-		local starts = StartsIn(row, false)
-		local _, _, _, firstX = row.Slots[1].Frame:GetPoint(1)
-
-		assert(#starts == 3, "the budget wrapped onto three lines, got " .. #starts)
-		assert(starts[1] == starts[2] and starts[2] == starts[3],
-			"every line starts on the same edge, got " .. Listed(starts))
-		assert(firstX == starts[1], "and slot 1 is the icon on it, got " .. firstX)
-
-		module:StopTesting()
-		options.TargetFocus.MaxIcons = 6
-		options.TargetFocus.PerRow = 6
-	end)
-
-	---The preview row on the target frame that was handed a given spell, so the buff row can be
-	---told from the debuff row beside it.
-	---@param spellId number
-	---@return IconSlotContainer?
-	local function TargetRowWith(spellId)
-		for _, fill in ipairs(fills) do
-			if fill.Frame:GetParent() == targetFrame and Includes(fill.Spells, spellId) then
-				return fill.Container
-			end
-		end
-
-		return nil
-	end
-
-	fw.it("counts the purgeable buff leading the row against the budget", function()
-		options.TargetFocus.MaxIcons = 9
-		options.TargetFocus.PerRow = 9
-		options.TargetFocus.PurgeGlow = true
-
-		module:StartTesting()
-
-		local buffs = assert(TargetRowWith(testSpells.FrameAuras.Purgeable),
-			"the buff row leads with a purgeable buff")
-
-		assert(buffs:GetUsedSlotCount() == 9,
-			"the row ends on the icon the slider promised, got " .. buffs:GetUsedSlotCount())
-
-		module:StopTesting()
-		options.TargetFocus.PurgeGlow = false
-		options.TargetFocus.MaxIcons = 6
-		options.TargetFocus.PerRow = 6
-	end)
-end)
-
-fw.describe("Frame Auras - handing the target frame back", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		blizzardAuras:Reset()
-	end)
-
-	fw.it("switches the client's own container off while the rows are up", function()
-		options.TargetFocus.Enabled = true
-		module:Refresh()
-
-		assert(not blizzardAuras:IsEnabled(), "the client's container stops tracking")
-		assert(not blizzardAuras:IsShown(), "and stops drawing what it already had")
-
-		-- Those two and nothing else. There is no getter for either count or for the unit, so a
-		-- module that emptied them could never fill them back in.
-		assert(blizzardAuras._maxBuffs == BLIZZARD_MAX_BUFFS, "its buff count is left alone")
-		assert(blizzardAuras._maxDebuffs == BLIZZARD_MAX_DEBUFFS, "so is its debuff count")
-		assert(blizzardAuras._unit == "target", "and so is the unit it was pointed at")
-	end)
-
-	fw.it("hands the container back the moment the rows are switched off", function()
-		options.TargetFocus.Enabled = true
-		module:Refresh()
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		-- On this pass rather than on the next target change: this is what the player is looking at
-		-- when they throw the switch. Nothing else is written to the container, because nothing else
-		-- could be read back to write again.
-		assert(blizzardAuras:IsEnabled(), "the container is tracking again")
-		assert(blizzardAuras:IsShown(), "and drawing again")
-		assert(blizzardAuras._maxBuffs == BLIZZARD_MAX_BUFFS,
-			"with room for the buffs it had, got " .. tostring(blizzardAuras._maxBuffs))
-		assert(blizzardAuras._maxDebuffs == BLIZZARD_MAX_DEBUFFS,
-			"and for the debuffs, got " .. tostring(blizzardAuras._maxDebuffs))
-		assert(blizzardAuras._unit == "target",
-			"still on the unit the frame holds, got " .. tostring(blizzardAuras._unit))
-	end)
-
-	fw.it("switches an already-off container back on", function()
-		blizzardAuras._enabled = false
-		blizzardAuras._shown = false
-
-		options.TargetFocus.Enabled = true
-		module:Refresh()
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		assert(blizzardAuras:IsEnabled(), "the container is tracking again")
-		assert(blizzardAuras:IsShown(), "rather than left dark by the value it was found at")
-	end)
-
-	fw.it("leaves a container alone that it never took over", function()
-		blizzardAuras._enabled = false
-		blizzardAuras._shown = false
-
-		module:Refresh()
-
-		assert(not blizzardAuras:IsEnabled(), "a player who switched these off keeps them off")
-		assert(not blizzardAuras:IsShown(), "and gets back nothing the module never took")
-	end)
-
-	fw.it("puts the cast bar back where the client had it", function()
-		local bar = targetFrame.spellbar
-
-		options.TargetFocus.Enabled = true
-		module:Refresh()
-
-		local _, followed = bar:GetPoint(1)
-
-		assert(followed and followed ~= targetFrame, "the bar follows the rows while they are up")
-
-		-- A second pass over a bar this module has already moved. What gets handed back is what
-		-- the client had, never the anchor the rows put there.
-		module:Refresh()
-
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		local point, relativeTo, relativePoint, x, y = bar:GetPoint(1)
-
-		assert(bar:GetNumPoints() == 1, "one anchor, not the row's left sitting under the client's")
-		assert(point == CASTBAR_HOME.Point and relativePoint == CASTBAR_HOME.RelativePoint,
-			"the bar is back on the client's own anchor, got " .. tostring(point))
-		assert(relativeTo == targetFrame, "hung off the frame again rather than off a row that is gone")
-		assert(x == CASTBAR_HOME.X and y == CASTBAR_HOME.Y, "at the client's own offset")
-	end)
-end)
-
-targetAuras.Available = TARGET_ROWS_SHIPPED
-
 -- The missing class buff mark, on a raid frame built here so nothing an earlier section drew can
 -- be mistaken for it. Priest, because Power Word: Fortitude lands as one aura rather than thirteen.
 local MARK_CLASS = "PRIEST"
@@ -5914,7 +5339,6 @@ fw.describe("Frame Auras - where the missing class buff mark shows", function()
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		options.ClassBuff.InstancesOnly = true
 
@@ -6166,7 +5590,6 @@ fw.describe("Frame Auras - the missing class buff mark and spell ranks", functio
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		options.ClassBuff.InstancesOnly = false
 
@@ -6203,7 +5626,6 @@ fw.describe("Frame Auras - where the player puts the missing buff mark", functio
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		-- The mark has to be up for there to be anything to place, and where the player is
 		-- standing is not what this section is about.
@@ -6331,7 +5753,6 @@ fw.describe("Frame Auras - the glow on the missing buff mark", function()
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		options.ClassBuff.InstancesOnly = false
 		options.ClassBuff.Glow = false
@@ -6688,7 +6109,6 @@ fw.describe("Frame Auras - the class buffs on the 1.x client", function()
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		options.ClassBuff.InstancesOnly = false
 		options.ClassBuff.Glow = false
@@ -7095,7 +6515,6 @@ fw.describe("Frame Auras - the rows when the client will not answer about a fram
 		module:StopTesting()
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = false
 		module:Refresh()
 	end)
@@ -7184,93 +6603,6 @@ fw.describe("Frame Auras - the rows when the client will not answer about a fram
 	end)
 end)
 
-fw.describe("Frame Auras - the target rows on a target switch", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.TargetFocus.Enabled = true
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("re-reads both rows mid-fight, since the token never changes", function()
-		local buffs = assert(BuffContainer(targetFrame), "the target frame got a buff row")
-		local debuffs = assert(DebuffContainer(targetFrame), "and a debuff row")
-		local buffSetUnits, buffShows = buffs._calls.SetUnit or 0, buffs._calls.Show or 0
-		local debuffSetUnits, debuffShows = debuffs._calls.SetUnit or 0, debuffs._calls.Show or 0
-
-		env.inCombat = true
-		Fire("PLAYER_TARGET_CHANGED")
-		env.inCombat = false
-
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		assert((buffs._calls.SetUnit or 0) > buffSetUnits and (buffs._calls.Show or 0) > buffShows,
-			"the buff row kept the last target's auras")
-		assert((debuffs._calls.SetUnit or 0) > debuffSetUnits and (debuffs._calls.Show or 0) > debuffShows,
-			"and so did the debuff row")
-	end)
-end)
-
-fw.describe("Frame Auras - the target row when the client will not say what the target is", function()
-	fw.before_each(function()
-		module:StopTesting()
-		targetAuras.Available = true
-		options.Buffs.Enabled = false
-		options.Debuffs.Enabled = false
-		options.ClassBuff.Enabled = false
-		options.TargetFocus.Enabled = true
-		options.TargetFocus.MyDebuffs = true
-		env.enemies.target = nil
-
-		module:Refresh()
-		acm.tickAll(400)
-	end)
-
-	fw.it("narrows the debuff row by the caster on a target the player cannot help", function()
-		env.enemies.target = true
-		module:Refresh()
-
-		local debuffs = assert(DebuffContainer(targetFrame), "the target frame got a debuff row")
-		local filters = debuffs._groups[TARGET_DEBUFF_GROUP].candidateFilters
-
-		env.enemies.target = nil
-
-		assert(filters and filters.isFromPlayerOrPlayerPet == true,
-			"the my-debuffs switch bites on a unit the player cannot help")
-	end)
-
-	fw.it("narrows it by nothing at all when the client answers secretly", function()
-		local realCanAssist = _G.UnitCanAssist
-		-- An arena keeps this secret for the whole match, and a row that read it would take the
-		-- handler drawing it down with it.
-		local secret = wow.markSecret({})
-
-		_G.UnitCanAssist = function()
-			return secret
-		end
-
-		local ok, err = pcall(function()
-			module:Refresh()
-
-			local debuffs = assert(DebuffContainer(targetFrame), "the target frame got a debuff row")
-
-			assert(debuffs._groups[TARGET_DEBUFF_GROUP].candidateFilters == nil,
-				"an unreadable answer is not a no, so the caster switch stays out of it")
-		end)
-
-		_G.UnitCanAssist = realCanAssist
-		options.TargetFocus.Enabled = false
-		module:Refresh()
-
-		assert(ok, err)
-	end)
-end)
-
-targetAuras.Available = TARGET_ROWS_SHIPPED
-
 -- A raid frame of its own, because a frame that has been marked before keeps its mark for the
 -- session and a fresh mark could not be told from that one.
 local secretMarkFrame = NewRaidFrame(40)
@@ -7281,7 +6613,6 @@ fw.describe("Frame Auras - the class buff mark when the client will not answer",
 
 		options.Buffs.Enabled = false
 		options.Debuffs.Enabled = false
-		options.TargetFocus.Enabled = false
 		options.ClassBuff.Enabled = true
 		options.ClassBuff.InstancesOnly = true
 

@@ -651,6 +651,155 @@ fw.describe("AuraContainerDisplay - dispel-type registrations", function()
 	end)
 end)
 
+fw.describe("AuraContainerDisplay - a glow narrowed to dispel types", function()
+	fw.before_each(acm.reset)
+
+	---@param instance AuraContainerDisplay
+	---@return table button, table texture, table? options Nil when the glow is not registered.
+	local function glow(instance)
+		local button = instance.Buttons[1]
+		local texture = instance.ButtonWidgets[button].Glow.Texture
+		local args = button._lastArgs.AddDispelTypeTexture
+
+		return button, texture, args and args[1] == texture and args[2] or nil
+	end
+
+	---@param options table
+	---@return string
+	local function types(options)
+		local keys = {}
+
+		for key in pairs(options.customDispelAssetMap) do
+			keys[#keys + 1] = key
+		end
+
+		table.sort(keys)
+
+		return table.concat(keys, ",")
+	end
+
+	local function narrowed(set, extra)
+		local style = { Glow = true, GlowDispelTypes = set, StealableColor = { 0.1, 0.2, 0.3 } }
+
+		for key, value in pairs(extra or {}) do
+			style[key] = value
+		end
+
+		return style
+	end
+
+	fw.it("gives an asset to the wanted types alone, on buffs, in the picked colour", function()
+		local instance = newInstance()
+		instance:SetStyle(narrowed({ Magic = true, [""] = true }, { ColorByDispelType = true }))
+
+		local _, texture, options = glow(instance)
+
+		assert(options, "the glow is the last registration")
+		assert(options.style == Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset,
+			"the style that clears a type the map does not name")
+		assert(options.showWhenHelpful == true and options.showWhenHarmful == false, "buffs only")
+		assert(options.stealableFilter == nil, "stealing plays no part")
+		fw.eq(types(options), ",Magic")
+		assert(options.customDispelAssetMap.Magic.asset:find("SlotGlow"), "wearing the configured art")
+
+		local r, g, b = options.customDispelColorMap.Magic:GetRGBA()
+
+		assert(r == 0.1 and g == 0.2 and b == 0.3, "in the picked colour")
+		assert(texture._lastArgs.SetDesaturated[1] == true, "with the art's own gold taken off")
+	end)
+
+	fw.it("wins over the stealable switch", function()
+		local instance = newInstance()
+		instance:SetStyle(narrowed({ Magic = true }, { GlowStealableOnly = true }))
+
+		local _, _, options = glow(instance)
+
+		assert(options.stealableFilter == nil and options.customDispelAssetMap, "the types decide")
+	end)
+
+	fw.it("names no type at all for an empty set", function()
+		local instance = newInstance()
+		instance:SetStyle(narrowed({}))
+
+		local _, _, options = glow(instance)
+
+		fw.eq(types(assert(options, "still registered, which is what hides it")), "")
+	end)
+
+	fw.it("registers again for another set and not for the same one", function()
+		local instance = newInstance()
+		local set = { Magic = true }
+		instance:SetStyle(narrowed(set))
+
+		local button = glow(instance)
+		local adds = button._calls.AddDispelTypeTexture
+
+		instance:SetStyle(narrowed(set))
+		fw.eq(button._calls.AddDispelTypeTexture, adds, "the same table changes nothing")
+
+		instance:SetStyle(narrowed({ Magic = true, Enrage = true }))
+
+		local _, _, options = glow(instance)
+
+		fw.eq(types(options), "Enrage,Magic")
+	end)
+
+	fw.it("registers the new art when the glow style changes", function()
+		local instance = newInstance()
+		local set = { Magic = true }
+		instance:SetStyle(narrowed(set))
+
+		mockDb.GlowType = OTHER_GLOW
+		local ok, err = pcall(function()
+			instance:SetStyle(narrowed(set))
+
+			local _, texture, options = glow(instance)
+
+			fw.eq(options.customDispelAssetMap.Magic.asset, glowStyles.Specs[OTHER_GLOW].Atlas)
+			assert(texture._lastArgs.SetAtlas, "and the overlay is skinned to match")
+		end)
+
+		mockDb.GlowType = "Proc Glow"
+		assert(ok, err)
+	end)
+
+	fw.it("puts the art back and lets the glow go when the narrowing stops", function()
+		local instance = newInstance()
+		instance:SetStyle(narrowed({ Magic = true }))
+
+		local button, texture = glow(instance)
+		local skins = texture._calls.SetTexture
+		local adds, clears = button._calls.AddDispelTypeTexture, button._calls.ClearDispelTypeTextures
+
+		instance:SetStyle({ Glow = true })
+
+		assert(texture._calls.SetTexture > skins, "the engine may have left it blank")
+		assert(button._calls.ClearDispelTypeTextures > clears, "cleared")
+		fw.eq(button._calls.AddDispelTypeTexture, adds, "and not registered again")
+	end)
+
+	fw.it("registers nothing with the glow switched off", function()
+		local instance = newInstance()
+		instance:SetStyle({ Glow = false, GlowDispelTypes = { Magic = true } })
+
+		local _, _, options = glow(instance)
+
+		assert(options == nil, "no glow to narrow")
+	end)
+
+	fw.it("counts the set in the style generation", function()
+		local style = display:GetStyleScratch()
+		style.GlowDispelTypes = { Magic = true }
+
+		local before = display:GetStyleGeneration("types", style, 30, 2)
+
+		style.GlowDispelTypes = { Magic = true }
+
+		assert(display:GetStyleGeneration("types", style, 30, 2) ~= before, "a new set is a new look")
+		assert(display:GetStyleScratch().GlowDispelTypes == nil, "and the scratch does not keep it")
+	end)
+end)
+
 fw.describe("AuraContainerDisplay - rounding the countdown text", function()
 	fw.before_each(acm.reset)
 

@@ -1,0 +1,143 @@
+---@type string, Addon
+local _, addon = ...
+local mini = addon.Framework
+local L = addon.L
+local config = addon.Config
+local helpers = addon.Config.PanelHelpers
+local moduleName = addon.Utils.ModuleName
+local dbDefaults = addon.Config.Defaults
+
+local verticalSpacing = mini.VerticalSpacing
+local horizontalSpacing = mini.HorizontalSpacing
+local COLUMNS = 2
+-- A slider stacks its name and its value box above the bar, so it needs more clearance over it.
+local SLIDER_TOP_GAP = verticalSpacing * 2.5
+local SLIDER_ROW_GAP = verticalSpacing * 3
+
+-- The frames are a fixed size, so the icons are given one in pixels.
+local BOUNDS = {
+	Size = { Min = 12, Max = 40 },
+	MaxIcons = { Min = 1, Max = 12 },
+	PerRow = { Min = 1, Max = 12 },
+	FontScale = { Min = 0.5, Max = 2.0, Step = 0.05 },
+}
+
+---@class TargetFocusAurasConfig
+local M = {}
+
+config.TargetFocusAuras = M
+
+---@param panel table
+function M:Build(panel)
+	local db = mini:GetSavedVars()
+	local options = db.Modules.TargetFocusAuras
+	local columnWidth = mini:ColumnWidth(COLUMNS, 0, 0)
+
+	---@param key string
+	---@param label string
+	---@param tooltip string
+	---@return SliderReturn
+	local function Slider(key, label, tooltip)
+		local range = BOUNDS[key]
+
+		return helpers:BuildClampedSlider({
+			Parent = panel,
+			LabelText = label,
+			Tooltip = tooltip,
+			Min = range.Min,
+			Max = range.Max,
+			Step = range.Step,
+			-- A fractional step has to clamp without rounding.
+			Float = range.Step ~= nil and range.Step < 1,
+			Default = dbDefaults.Modules.TargetFocusAuras[key],
+			Width = columnWidth - horizontalSpacing,
+			Target = options,
+			Key = key,
+			SettingsKey = moduleName.TargetFocusAuras,
+		})
+	end
+
+	local blurb = mini:TextBlock({
+		Parent = panel,
+		Lines = {
+			L["Replaces Blizzard's auras on the target and focus frames with these ones."],
+			L["Buffs take the first row and debuffs the second, with the debuffs moving up when the target has no buffs."],
+			L["Filtered draws from the spell list under Frame Auras, on the Spells tab."],
+		},
+	})
+
+	blurb:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+	blurb:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
+
+	local enabledDivider = helpers:BuildDivider(panel, L["Enable in"], blurb)
+	local enabledRow = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
+		moduleName.TargetFocusAuras)
+
+	local settings = helpers:BuildDivider(panel, L["Settings"], enabledRow)
+
+	local top = helpers:BuildSwitchRow(panel, options, {
+		{
+			Key = "Filtered",
+			Label = L["Filtered"],
+			Tooltip = L["Filtered draws from the spell list under Frame Auras, on the Spells tab."],
+		},
+		{
+			Key = "ShortBuffsOnly",
+			Label = L["Only short buffs"],
+			Tooltip = L["Hides buffs that run longer than two minutes, which is most of what a target is carrying around."],
+		},
+		{
+			Key = "MyBuffs",
+			Label = L["My buffs"],
+			Tooltip = L["On a unit you can help, shows only the buffs you cast yourself."],
+		},
+		{
+			Key = "MyDebuffs",
+			Label = L["My debuffs"],
+			Tooltip = L["On a unit you cannot help, shows only the debuffs you applied yourself."],
+		},
+		{
+			Options = options.Buffs,
+			Key = "EnableNumbers",
+			Label = L["Show buff numbers"],
+			Tooltip = L["Shows cooldown numbers on buffs. Debuffs always show theirs."],
+		},
+	}, settings, moduleName.TargetFocusAuras)
+
+	local size = Slider("Size", L["Icon size"], L["Icon height in pixels."])
+	size.Slider:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -SLIDER_TOP_GAP)
+
+	local maxIcons = Slider("MaxIcons", L["Max icons"], L["How many icons each row may show at once."])
+	maxIcons.Slider:SetPoint("TOPLEFT", size.Slider, "TOPLEFT", columnWidth, 0)
+
+	local perRow = Slider("PerRow", L["Icons per row"], L["How many icons fit on one row before the next one starts."])
+	perRow.Slider:SetPoint("TOPLEFT", size.Slider, "BOTTOMLEFT", 0, -SLIDER_ROW_GAP)
+
+	local fontScale = Slider("FontScale", L["Font Scale"], L["Scales this row's countdown and stack count text."])
+	fontScale.Slider:SetPoint("TOPLEFT", perRow.Slider, "TOPLEFT", columnWidth, 0)
+
+	local purge = helpers:BuildDivider(panel, L["Purgeable buffs"], perRow.Slider)
+
+	local purgeGlow = helpers:BuildSwitch(panel, options, "PurgeGlow", L["Purge glow"],
+		L["Lights up the buffs on an enemy that you can take off."], nil, moduleName.TargetFocusAuras)
+	purgeGlow:SetPoint("TOPLEFT", purge, "BOTTOMLEFT", 0, -verticalSpacing)
+
+	local swatch = mini:ColorSwatch({
+		Parent = panel,
+		LabelText = L["Glow colour"],
+		Tooltip = L["The colour a buff you can take off an enemy lights up in."],
+		HasOpacity = false,
+		GetValue = function()
+			local color = options.PurgeColor
+
+			return color.R, color.G, color.B, 1
+		end,
+		SetValue = function(r, g, b)
+			local color = options.PurgeColor
+			color.R, color.G, color.B = r, g, b
+			config:Apply(moduleName.TargetFocusAuras)
+		end,
+	})
+
+	swatch:SetPoint("TOPLEFT", purgeGlow, "TOPLEFT", mini:ColumnWidth(helpers.SwitchColumns, 0, 0), 0)
+end

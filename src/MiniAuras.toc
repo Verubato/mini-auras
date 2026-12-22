@@ -73,6 +73,7 @@ Core\Auras\AuraButtonPaint.lua
 Core\Auras\AuraContainerDisplay.lua
 Core\Auras\TrackedBuffs.lua
 Core\Auras\ClassBuffs.lua
+Core\Auras\EnemyDispels.lua
 
 Core\Kicks\KickSlot.lua
 Core\Kicks\KickData.lua
@@ -137,8 +138,9 @@ Modules\ImportantAuras\Module.lua
 Modules\FrameAuras\Spells.lua
 Modules\FrameAuras\PartyAuras.lua
 Modules\FrameAuras\ClassBuff.lua
-Modules\FrameAuras\TargetAuras.lua
 Modules\FrameAuras\Module.lua
+Modules\TargetFocusAuras\Display.lua
+Modules\TargetFocusAuras\Module.lua
 Modules\PersonalAuras\Groups.lua
 Modules\PersonalAuras\Sound.lua
 Modules\PersonalAuras\Recorder.lua
@@ -167,6 +169,7 @@ Config\Migrations\V85.lua
 Config\Migrations\V86.lua
 Config\Migrations\V87.lua
 Config\Migrations\V88.lua
+Config\Migrations\V89.lua
 Config\Config.lua
 Config\PanelHelpers.lua
 Config\SpellPicker.lua
@@ -182,6 +185,7 @@ Config\Panels\EnemyKickTracker.lua
 Config\Panels\AllyKickTracker.lua
 Config\Panels\ImportantAuras.lua
 Config\Panels\FrameAuras.lua
+Config\Panels\TargetFocusAuras.lua
 Config\Panels\IconSelector.lua
 Config\Panels\TexturePicker.lua
 Config\Panels\PersonalAuras\Shared.lua

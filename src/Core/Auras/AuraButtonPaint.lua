@@ -26,8 +26,17 @@ local function StealColorMap(r, g, b)
 	return map
 end
 
----Applies a glow style's asset to a button's glow frame. Only re-skins when the style actually
----changed, since this runs per button on every restyle.
+---Only re-skins when the style actually changed, since this runs per button on every restyle.
+---@param widgets table
+---@param styleName string
+local function SkinGlow(widgets, styleName)
+	if widgets.GlowStyle ~= styleName then
+		widgets.GlowStyle = styleName
+		glowStyles:ApplySpec(widgets.Glow, glowStyles.Specs[styleName])
+	end
+end
+
+---Applies a glow style's asset to a button's glow frame and sizes it around the button.
 ---@param widgets table
 ---@param button table
 ---@param styleName string
@@ -36,10 +45,7 @@ function M:ApplyGlowStyle(widgets, button, styleName, size)
 	local glow = widgets.Glow
 	local spec = glowStyles.Specs[styleName]
 
-	if widgets.GlowStyle ~= styleName then
-		widgets.GlowStyle = styleName
-		glowStyles:ApplySpec(glow, spec)
-	end
+	SkinGlow(widgets, styleName)
 
 	-- Re-anchoring invalidates the button's layout, and a restyle that changed neither the size nor
 	-- the style leaves the glow exactly where it already sits.
@@ -125,6 +131,20 @@ function M:ButtonColor(instance, widgets)
 	return style.GlowColorR, style.GlowColorG, style.GlowColorB
 end
 
+---The engine gives a texture no asset when the map has no entry for the aura's dispel type, which
+---is what keeps the glow off every type outside the set.
+---@return table<string, table> assets, table<string, table> colors
+local function DispelTypeMaps(types, asset, r, g, b)
+	local assets, colors = {}, {}
+
+	for key in pairs(types) do
+		assets[key] = { asset = asset }
+		colors[key] = CreateColor(r or 1, g or 1, b or 1, 1)
+	end
+
+	return assets, colors
+end
+
 ---Registers (or unregisters) the button's dispel-type textures. The engine tints registered
 ---textures by dispel type and drives their per-aura visibility, and the PreserveAsset style leaves
 ---our asset alone so it only colours it.
@@ -155,8 +175,18 @@ function M:ApplyDispelTextures(instance, button, widgets)
 	-- so switching the colours on never costs those icons their ring.
 	local wantPlainBorder = style.Border == true or (tinted and colored)
 	local colorR, colorG, colorB = M:ButtonColor(instance, widgets)
+	local typeSet, typeStyle, typeAsset
+	if style.GlowDispelTypes and widgets.Glow and M:GlowWanted(instance, widgets) then
+		typeSet = style.GlowDispelTypes
+		typeStyle = style.GlowStyleName or glowStyles.DefaultName
+
+		local spec = glowStyles.Specs[typeStyle]
+		typeAsset = spec.Atlas or spec.Texture
+		wantGlowTint = false
+	end
 	-- The engine hides the glow on anything it cannot steal, so only the purgeable buffs light up.
-	local wantStealGlow = style.GlowStealableOnly == true
+	local wantStealGlow = typeSet == nil
+		and style.GlowStealableOnly == true
 		and M:HasStealableFilter()
 		and widgets.Glow ~= nil
 		and M:GlowWanted(instance, widgets)
@@ -174,7 +204,9 @@ function M:ApplyDispelTextures(instance, button, widgets)
 		and colorB == widgets.DispelColorB
 		and stealR == widgets.DispelStealR
 		and stealG == widgets.DispelStealG
-		and stealB == widgets.DispelStealB then
+		and stealB == widgets.DispelStealB
+		and typeSet == widgets.DispelTypeSet
+		and typeAsset == widgets.DispelTypeAsset then
 		return
 	end
 
@@ -189,6 +221,13 @@ function M:ApplyDispelTextures(instance, button, widgets)
 	widgets.DispelStealR = stealR
 	widgets.DispelStealG = stealG
 	widgets.DispelStealB = stealB
+	-- The engine may have left the glow with no asset, so it has to be skinned again.
+	if widgets.DispelTypeSet and not typeSet then
+		widgets.GlowStyle = nil
+		SkinGlow(widgets, style.GlowStyleName or glowStyles.DefaultName)
+	end
+	widgets.DispelTypeSet = typeSet
+	widgets.DispelTypeAsset = typeAsset
 	button:ClearDispelTypeTextures()
 
 	if wantBorder then
@@ -212,7 +251,22 @@ function M:ApplyDispelTextures(instance, button, widgets)
 		end
 	end
 
-	if wantStealGlow then
+	if typeSet then
+		-- Skinned first, or StyleGlow would later put the asset back over the one the engine chose.
+		SkinGlow(widgets, typeStyle)
+		-- The art is gold, which would muddy the chosen colour.
+		widgets.Glow.Texture:SetDesaturated(true)
+
+		local assets, colors = DispelTypeMaps(typeSet, typeAsset, stealR, stealG, stealB)
+
+		button:AddDispelTypeTexture(widgets.Glow.Texture, {
+			style = Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset,
+			showWhenHarmful = false,
+			showWhenHelpful = true,
+			customDispelAssetMap = assets,
+			customDispelColorMap = colors,
+		})
+	elseif wantStealGlow then
 		button:AddDispelTypeTexture(widgets.Glow.Texture, {
 			style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
 			showWhenHarmful = false,
