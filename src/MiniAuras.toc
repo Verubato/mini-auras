@@ -72,6 +72,7 @@ Core\Auras\AuraMasque.lua
 Core\Auras\AuraButtonPaint.lua
 Core\Auras\AuraContainerDisplay.lua
 Core\Auras\TrackedBuffs.lua
+Core\Auras\SpellList.lua
 Core\Auras\ClassBuffs.lua
 Core\Auras\EnemyDispels.lua
 
@@ -139,6 +140,7 @@ Modules\FrameAuras\Spells.lua
 Modules\FrameAuras\PartyAuras.lua
 Modules\FrameAuras\ClassBuff.lua
 Modules\FrameAuras\Module.lua
+Modules\TargetFocusAuras\Spells.lua
 Modules\TargetFocusAuras\Display.lua
 Modules\TargetFocusAuras\Module.lua
 Modules\PersonalAuras\Groups.lua
@@ -171,9 +173,11 @@ Config\Migrations\V87.lua
 Config\Migrations\V88.lua
 Config\Migrations\V89.lua
 Config\Migrations\V90.lua
+Config\Migrations\V91.lua
 Config\Config.lua
 Config\PanelHelpers.lua
 Config\SpellPicker.lua
+Config\SpellListPage.lua
 Config\Panels\General.lua
 Config\Panels\Portraits.lua
 Config\Panels\CrowdControl.lua

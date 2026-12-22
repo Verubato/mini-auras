@@ -54,6 +54,7 @@ _G.CompactPartyFrameMember1 = memberFrame
 
 env.loadModule("src/Core/Display/Pixels.lua")
 env.loadModule("src/Core/Auras/TrackedBuffs.lua")
+env.loadModule("src/Core/Auras/SpellList.lua")
 env.loadModule("src/Core/Auras/ClassBuffs.lua")
 env.loadModule("src/Core/Auras/EnemyDispels.lua")
 env.loadModule("src/Modules/FrameAuras/Spells.lua")
@@ -6510,6 +6511,257 @@ local function SecretFrame()
 	}))
 end
 
+fw.describe("Frame Auras - pet frames with Show on pets on", function()
+	---A raid frame showing a pet, with both rows switched on.
+	---@param index number
+	---@return table
+	local function PetFrame(index)
+		local frame = NewRaidFrame(index)
+
+		frame.unit = "raidpet" .. index
+
+		return frame
+	end
+
+	local function Draw()
+		partyAuras:Refresh()
+		acm.tickAll(400)
+	end
+
+	---@param frame table
+	---@return boolean buffs, boolean debuffs Whether each row is on screen and tracking.
+	local function Rows(frame)
+		local buffs = GroupRowOn(frame, PARTY_BUFF_GROUP)
+		local debuffs = GroupRowOn(frame, DEBUFF_GROUP)
+
+		return buffs ~= nil and buffs:IsShown() and buffs._enabled == true,
+			debuffs ~= nil and debuffs:IsShown() and debuffs._enabled == true
+	end
+
+	---Runs a body and puts the environment back whatever it does, so one failure is one failure.
+	---@param index number
+	---@param body fun()
+	local function Guarded(index, body)
+		local ok, err = pcall(body)
+
+		module:StopTesting()
+		DropRaidFrame(index)
+		env.testPetFrame = nil
+		options.ShowPets = false
+		options.Buffs.Enabled = false
+		options.Debuffs.Enabled = false
+		options.ClassBuff.Enabled = false
+		partyAuras:Refresh()
+		assert(ok, err)
+	end
+
+	fw.before_each(function()
+		module:StopTesting()
+		options.ShowPets = true
+		options.Buffs.Enabled = true
+		options.Debuffs.Enabled = true
+		options.ClassBuff.Enabled = false
+	end)
+
+	fw.it("ships switched off", function()
+		options.ShowPets = false
+		fw.eq(dbDefaults.Modules.FrameAuras.ShowPets, false)
+	end)
+
+	fw.it("draws both rows on a pet, and clears them when switched off", function()
+		local frame = PetFrame(31)
+
+		Guarded(31, function()
+			Draw()
+
+			local buffs, debuffs = Rows(frame)
+
+			assert(buffs and debuffs, "the pet got both rows")
+			fw.eq(GroupRowOn(frame, PARTY_BUFF_GROUP):GetUnit(), "raidpet31")
+
+			options.ShowPets = false
+			Draw()
+			buffs, debuffs = Rows(frame)
+			assert(not buffs and not debuffs, "switching it off cleared them")
+
+			options.ShowPets = true
+			Draw()
+			buffs, debuffs = Rows(frame)
+			assert(buffs and debuffs, "and switching it on brought them back")
+		end)
+	end)
+
+	fw.it("follows a frame from a pet to a player and back", function()
+		local hooks = PartyHooks()
+
+		options.Buffs.Enabled = true
+		options.Debuffs.Enabled = true
+
+		local frame = PetFrame(32)
+
+		Guarded(32, function()
+			Draw()
+
+			for _, unit in ipairs({ "raid32", "raidpet32" }) do
+				frame.unit = unit
+				hooks.OnSetUnit(frame)
+
+				local buffs, debuffs = Rows(frame)
+
+				assert(buffs and debuffs, "both rows stay up on " .. unit)
+				fw.eq(GroupRowOn(frame, PARTY_BUFF_GROUP):GetUnit(), unit)
+			end
+		end)
+	end)
+
+	fw.it("reaches the party's own pet frames, and clears those too", function()
+		local frame = PetFrame(33)
+
+		-- Named apart from the member frames, so nothing else hands them over.
+		_G.CompactRaidFrame33 = nil
+		_G.CompactPartyFramePet1 = frame
+		frame.unit = "partypet1"
+
+		Guarded(33, function()
+			local ok, err = pcall(function()
+				Draw()
+
+				local buffs, debuffs = Rows(frame)
+
+				assert(buffs and debuffs, "the party pet got both rows")
+
+				options.ShowPets = false
+				Draw()
+				buffs, debuffs = Rows(frame)
+				assert(not buffs and not debuffs, "and lost them")
+			end)
+
+			_G.CompactPartyFramePet1 = nil
+			assert(ok, err)
+		end)
+	end)
+
+	fw.it("reaches a pet numbered past the last raid member, and clears it too", function()
+		local frame = PetFrame(41)
+
+		Guarded(41, function()
+			Draw()
+
+			local buffs, debuffs = Rows(frame)
+
+			assert(buffs and debuffs, "the pet got both rows")
+
+			options.ShowPets = false
+			Draw()
+			buffs, debuffs = Rows(frame)
+			assert(not buffs and not debuffs, "switching it off cleared them")
+
+			options.ShowPets = true
+			Draw()
+			buffs, debuffs = Rows(frame)
+			assert(buffs and debuffs, "and switching it on brought them back")
+		end)
+	end)
+
+	fw.it("reads a pet again when a new one takes the old one's token", function()
+		local frame = PetFrame(34)
+
+		Guarded(34, function()
+			Draw()
+
+			local row = GroupRowOn(frame, PARTY_BUFF_GROUP)
+			local events = assert(acm.lastFrameForEvent("UNIT_PET"), "the module listens for a new pet")
+			local before = row._calls.SetUnit
+
+			events:TriggerEvent("UNIT_PET", "raid34")
+			assert(row._calls.SetUnit > before, "the row was read again")
+
+			frame.unit = "raid34"
+			Draw()
+			before = row._calls.SetUnit
+			events:TriggerEvent("UNIT_PET", "raid34")
+			fw.eq(row._calls.SetUnit, before, "a player's row is left alone")
+		end)
+	end)
+
+	fw.it("builds nothing for a pet the client keeps secret", function()
+		local frame = PetFrame(35)
+
+		frame.unit = SECRET_UNIT
+
+		Guarded(35, function()
+			Draw()
+			fw.eq(ContainersOn(frame), 0)
+		end)
+	end)
+
+	fw.it("previews on a pet only while the switch is on", function()
+		local frame = PetFrame(36)
+		local standIn = NewRaidFrame(37)
+
+		_G.CompactRaidFrame37 = nil
+		standIn.unit = "pet"
+		env.testPetFrame = standIn
+
+		---@param pet table
+		---@return number
+		local function Previewed(pet)
+			local used = 0
+
+			for _, fill in ipairs(fills) do
+				if fill.Frame:GetParent() == pet then
+					used = used + fill.Container:GetUsedSlotCount()
+				end
+			end
+
+			return used
+		end
+
+		for index = #fills, 1, -1 do
+			fills[index] = nil
+		end
+
+		Guarded(36, function()
+			local ok, err = pcall(function()
+				options.ShowPets = false
+				module:StartTesting()
+				partyAuras:Refresh()
+				fw.eq(Previewed(frame), 0, "nothing on the pet while off")
+				fw.eq(Previewed(standIn), 0, "or on the stand-in")
+
+				options.ShowPets = true
+				partyAuras:Refresh()
+				assert(Previewed(frame) > 0, "the pet previews once on")
+				assert(Previewed(standIn) > 0, "and so does the stand-in")
+
+				options.ShowPets = false
+				partyAuras:Refresh()
+				fw.eq(Previewed(frame), 0, "and off again mid preview clears it")
+				fw.eq(Previewed(standIn), 0, "on the stand-in too")
+			end)
+
+			DropRaidFrame(37)
+			assert(ok, err)
+		end)
+	end)
+
+	fw.it("never marks a pet with a missing buff", function()
+		local frame = PetFrame(30)
+
+		Guarded(30, function()
+			options.ClassBuff.Enabled = true
+			options.ClassBuff.InstancesOnly = false
+			wow.setUnitClass("player", MARK_CLASS)
+			module:Refresh()
+			assert(not Marked(frame), "a pet is no member to remind")
+
+			frame.unit = "raid30"
+			classBuff:Refresh()
+			assert(Marked(frame), "while a member on the same frame is")
+		end)
+	end)
+end)
+
 fw.describe("Frame Auras - the rows when the client will not answer about a frame", function()
 	fw.before_each(function()
 		module:StopTesting()
@@ -7146,8 +7398,9 @@ fw.describe("Frame Auras - the kick icon leading the debuff row", function()
 		assert(not container.Slots[1].IsUsed, "and the slot is cleared")
 	end)
 
-	fw.it("never watches or subscribes for a pet frame", function()
+	fw.it("never watches or subscribes for a pet frame, even one with rows", function()
 		options.Debuffs.ShowCrowdControl = true
+		options.ShowPets = true
 		env.pets.raidpet1 = true
 
 		local since = #env.kickCalls
@@ -7156,8 +7409,20 @@ fw.describe("Frame Auras - the kick icon leading the debuff row", function()
 		frame.unit = "raidpet1"
 		options.Debuffs.Enabled = true
 		partyAuras:Refresh()
-		env.pets.raidpet1 = nil
+		acm.tickAll(400)
 
+		local row = DebuffRow(frame)
+
+		module:StartTesting()
+
+		local previewed = KickContainerOn(frame)
+
+		module:StopTesting()
+		env.pets.raidpet1 = nil
+		options.ShowPets = false
+
+		assert(row ~= nil, "the pet has a debuff row")
+		assert(previewed == nil, "test mode previews no kick beside it")
 		assert(KickCalls("Watch", "raidpet1", since) == 0, "a pet is not watched")
 		assert(KickCalls("Subscribe", "raidpet1", since) == 0, "nor subscribed to")
 		assert(KickContainerOn(frame) == nil, "and gets no kick container")

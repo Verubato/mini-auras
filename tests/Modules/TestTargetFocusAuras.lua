@@ -204,16 +204,19 @@ local function ClientHangsBarBelowFrame()
 end
 env.loadModule("src/Core/Display/Pixels.lua")
 env.loadModule("src/Core/Auras/TrackedBuffs.lua")
+env.loadModule("src/Core/Auras/SpellList.lua")
 env.loadModule("src/Core/Auras/ClassBuffs.lua")
 env.loadModule("src/Core/Auras/EnemyDispels.lua")
 env.loadModule("src/Modules/FrameAuras/Spells.lua")
 env.loadModule("src/Modules/FrameAuras/PartyAuras.lua")
 env.loadModule("src/Modules/FrameAuras/ClassBuff.lua")
 env.loadModule("src/Modules/FrameAuras/Module.lua")
+env.loadModule("src/Modules/TargetFocusAuras/Spells.lua")
 env.loadModule("src/Modules/TargetFocusAuras/Display.lua")
 env.loadModule("src/Modules/TargetFocusAuras/Module.lua")
 
-local spells = env.addon.Modules.FrameAuras.Spells
+local spells = env.addon.Modules.TargetFocusAuras.Spells
+local frameSpells = env.addon.Modules.FrameAuras.Spells
 local module = env.addon.Modules.TargetFocusAurasModule
 local frameModule = env.addon.Modules.FrameAurasModule
 local testSpells = env.addon.Core.TestSpells
@@ -2130,6 +2133,101 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		targetFrame.IsTargetOfTargetShown = real
 
 		assert(ok, err)
+	end)
+end)
+
+fw.describe("Target & Focus - a tracked buff list of its own", function()
+	-- One curated spell and one no list ships.
+	local CURATED = 774
+	local CUSTOM = 9999999
+
+	local function ResetLists()
+		options.Spells = nil
+		frameOptions.Spells = nil
+	end
+
+	---The spell ids the live row on a friendly target asks the engine for.
+	---@return table<number, boolean>
+	local function LiveMap()
+		module:Refresh()
+
+		local container = assert(BuffContainer(targetFrame), "the target frame got a buff row")
+
+		return container._groups[FRIEND_BUFF_GROUP].candidateFilters.includeSpellIDs
+	end
+
+	fw.before_each(function()
+		module:StopTesting()
+		ResetLists()
+		Enable(true)
+		options.Filtered = true
+		env.enemies.target = nil
+
+		module:Refresh()
+		acm.tickAll(400)
+	end)
+
+	local it = CleanedUp(function()
+		ResetLists()
+		options.Filtered = false
+		Enable(false)
+		module:Refresh()
+	end)
+
+	it("leaves the Frame Auras list alone when its own changes", function()
+		spells:SetTracked(CURATED, false)
+		spells:SetTracked(CUSTOM, true)
+
+		fw.eq(spells:IsTracked(CURATED), false)
+		fw.eq(spells:IsTracked(CUSTOM), true)
+		fw.eq(frameSpells:IsTracked(CURATED), true)
+		fw.eq(frameSpells:IsTracked(CUSTOM), false)
+	end)
+
+	it("is left alone when the Frame Auras list changes", function()
+		frameSpells:SetTracked(CURATED, false)
+		frameSpells:SetTracked(CUSTOM, true)
+
+		fw.eq(frameSpells:IsTracked(CURATED), false)
+		fw.eq(frameSpells:IsTracked(CUSTOM), true)
+		fw.eq(spells:IsTracked(CURATED), true)
+		fw.eq(spells:IsTracked(CUSTOM), false)
+	end)
+
+	it("draws the live row from its own list", function()
+		spells:SetTracked(CURATED, false)
+		spells:SetTracked(CUSTOM, true)
+
+		local map = LiveMap()
+
+		fw.is_nil(map[CURATED], "the spell switched off here is out of the row")
+		fw.eq(map[CUSTOM], true, "and the one added here is in it")
+	end)
+
+	it("ignores the Frame Auras list on the live row", function()
+		frameSpells:SetTracked(CURATED, false)
+		frameSpells:SetTracked(CUSTOM, true)
+
+		local map = LiveMap()
+
+		fw.eq(map[CURATED], true)
+		fw.is_nil(map[CUSTOM])
+	end)
+
+	it("matches nothing once every spell is switched off", function()
+		for spellId in pairs(env.addon.Core.TrackedBuffs.ById) do
+			spells:SetTracked(spellId, false)
+		end
+
+		assert(next(LiveMap()) ~= nil, "an empty map would let every buff through")
+	end)
+
+	it("reads the list a profile switch put in place", function()
+		spells:SetTracked(CUSTOM, true)
+		options.Spells = { Disabled = { [CURATED] = true }, Custom = {} }
+
+		fw.eq(spells:IsTracked(CURATED), false)
+		fw.eq(spells:IsTracked(CUSTOM), false)
 	end)
 end)
 

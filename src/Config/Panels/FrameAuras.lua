@@ -4,11 +4,10 @@ local mini = addon.Framework
 local L = addon.L
 local config = addon.Config
 local helpers = addon.Config.PanelHelpers
+local spellListPage = addon.Config.SpellListPage
 local moduleName = addon.Utils.ModuleName
 local dbDefaults = addon.Config.Defaults
-local trackedBuffs = addon.Core.TrackedBuffs
 local classBuffs = addon.Core.ClassBuffs
-local spellPicker = addon.Config.SpellPicker
 local spells = addon.Modules.FrameAuras.Spells
 
 local verticalSpacing = mini.VerticalSpacing
@@ -24,21 +23,7 @@ local SLIDER_ROW_GAP = verticalSpacing * 3
 -- How tall every tab's page is. The window measures its scroll range from the tab container once,
 -- when the page is first shown, so a container that grew on a later tab change could never be
 -- scrolled to. Sized inside the window's own viewport, so only the spell list needs a scrollbar.
-local TAB_HEIGHT = 490
-local SIDEBAR_WIDTH = 120
-local SIDEBAR_ROW_HEIGHT = 24
-local SIDEBAR_ROW_GAP = 25
-local SPELL_COLUMNS = 2
--- Wide enough for the longest trimmed name, the id after it, and the remove cross past that.
-local SPELL_COLUMN_WIDTH = 300
--- Where a custom row's remove cross sits, measured back from the column's right edge.
-local REMOVE_COLUMN_INSET = 26
-local SPELL_ROW_HEIGHT = 24
-local SPELL_ICON_SIZE = 18
--- Characters of spell name a column fits beside the id.
-local MAX_SPELL_NAME_LENGTH = 24
--- What the add box costs above the first spell row of the custom section.
-local ADD_BOX_HEIGHT = 26
+local TAB_HEIGHT = 460
 
 -- The ranges each setting is held inside. Icon sizes on the party and raid frames are a share of
 -- the frame's own height, and past half of it the row covers the frame it sits on. The target
@@ -175,278 +160,6 @@ local function PlacementRow(parent, options, below, withGrow)
 	return anchorDdl
 end
 
----The spell list is shared with the Target & Focus module, so both redraw.
-local function ApplySpells()
-	config:Apply(moduleName.FrameAuras)
-	config:Apply(moduleName.TargetFocusAuras)
-end
-
----@param spellId number
----@return string
-local function SpellLabel(spellId)
-	-- The addon's own name for it first, for the spells whose client name reads badly in a row.
-	local name = trackedBuffs.Names[spellId] or C_Spell.GetSpellName(spellId)
-
-	return helpers:SpellLabel(name, spellId, MAX_SPELL_NAME_LENGTH)
-end
-
----@param key string
----@return string title, number r, number g, number b
-local function GroupLook(key)
-	if key == spells.CustomGroupKey then
-		return L["Custom"], 0.9, 0.9, 0.9
-	end
-
-	local names = LOCALIZED_CLASS_NAMES_MALE or {}
-	local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[key]
-
-	return names[key] or key,
-		color and color.r or 0.9,
-		color and color.g or 0.9,
-		color and color.b or 0.9
-end
-
----The buff whitelist, read the way a player thinks about it: a class down the side, that class's
----spells as toggles beside it, and one section at the end for anything they added themselves.
----@param parent table
----@param anchor table The control the browser hangs below.
-local function BuildSpellList(parent, anchor)
-	-- Fills what the controls above it leave rather than taking a fixed slice, so the page ends
-	-- where the tab does and the list scrolls inside itself instead of running off the bottom.
-	local body = CreateFrame("Frame", nil, parent)
-	body:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -verticalSpacing)
-	body:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-	body:SetPoint("BOTTOM", parent, "BOTTOM", 0, 0)
-
-	local sidebar = CreateFrame("Frame", nil, body)
-	sidebar:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	sidebar:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	sidebar:SetWidth(SIDEBAR_WIDTH)
-
-	-- A class can hold more spells than the page is tall, so the sections live in a scroll frame.
-	-- One scroll child holds them all and only the open one is shown; its height is the range.
-	local scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", body, "TOPLEFT", SIDEBAR_WIDTH + horizontalSpacing, 0)
-	scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-
-	-- No visible bar: the template's own wheel handler still scrolls, so hiding it costs only the
-	-- affordance and reclaims the width the bar was holding. The hook is there because the
-	-- template re-shows the bar whenever the scroll range changes.
-	local scrollBar = scroll.ScrollBar
-
-	if scrollBar then
-		scrollBar:Hide()
-		scrollBar:SetScript("OnShow", scrollBar.Hide)
-	end
-
-	local scrollContent = CreateFrame("Frame", nil, scroll)
-	scrollContent:SetSize(1, 1)
-	scroll:SetScrollChild(scrollContent)
-
-	local sections, buttons = {}, {}
-	-- What each row was labelled with when it was built. The client learns spell names as it goes,
-	-- so a list built before it knew them reads as question marks. This is what says whether
-	-- re-opening the page would actually show anything different.
-	local rows = {}
-	local selectedKey
-	local Populate
-
-	local addLabel = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	addLabel:SetText(L["Add a spell"])
-
-	local addBox = spellPicker:Create({
-		Parent = parent,
-		-- An id the shipped index has never heard of is still a spell worth tracking.
-		AcceptsTypedIds = true,
-		OnAccept = function(spellId)
-			spells:SetTracked(spellId, true)
-			ApplySpells()
-			-- The sections are built from the lists, so a new id only turns up once they have been
-			-- rebuilt; re-reading the existing controls would never show it.
-			Populate()
-		end,
-	})
-
-	---@param key string
-	local function Select(key)
-		selectedKey = key
-
-		for sectionKey, section in pairs(sections) do
-			section:SetShown(sectionKey == key)
-
-			if sectionKey == key then
-				scrollContent:SetHeight(section:GetHeight())
-			end
-		end
-
-		for buttonKey, entry in pairs(buttons) do
-			local selected = buttonKey == key
-
-			entry.Button:SetBackdropColor(0, 0, 0, selected and 0.9 or 0)
-			entry.Accent:SetColorTexture(entry.R, entry.G, entry.B, selected and 1 or 0)
-		end
-	end
-
-	---@param section table
-	---@param group table
-	---@return number rowY How far down the section the rows reached, as a negative offset.
-	local function BuildRows(section, group)
-		local rowY = 0
-
-		if group.Custom then
-			-- Reparented rather than rebuilt, so the one box follows the section it belongs to.
-			addLabel:SetParent(section)
-			addBox:SetParent(section)
-			addLabel:ClearAllPoints()
-			addBox:ClearAllPoints()
-			-- The box carries an extra inset because its field border draws that far outside its
-			-- own left edge, which puts the border in line with the icons rather than the box.
-			addLabel:SetPoint("TOPLEFT", section, "TOPLEFT", 6, 0)
-			addBox:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 6, -4)
-			rowY = -(SPELL_ROW_HEIGHT + ADD_BOX_HEIGHT)
-		end
-
-		local column = 0
-
-		for _, spellId in ipairs(group.Ids) do
-			local label = SpellLabel(spellId)
-			local toggle = mini:Checkbox({
-				Parent = section,
-				LabelText = label,
-				GetValue = function()
-					return spells:IsTracked(spellId)
-				end,
-				SetValue = function(value)
-					spells:SetTracked(spellId, value)
-					ApplySpells()
-				end,
-			})
-
-			local columnX = column * SPELL_COLUMN_WIDTH
-
-			toggle:SetPoint("TOPLEFT", section, "TOPLEFT", columnX + SPELL_ICON_SIZE + 8, rowY)
-			rows[#rows + 1] = { SpellId = spellId, Label = label }
-
-			local texture = C_Spell.GetSpellTexture(spellId)
-
-			if texture then
-				local icon = helpers:CreateSpellIcon(section, SPELL_ICON_SIZE)
-				icon.SpellId = spellId
-				icon.Icon:SetTexture(texture)
-				icon:SetPoint("RIGHT", toggle, "LEFT", -2, 0)
-			end
-
-			-- Only the hand-added ones can be removed. A curated spell is switched off instead, so
-			-- its row stays where the player can switch it back on.
-			if group.Custom then
-				local remove = helpers:CreateRemoveButton(section, function()
-					spells:Forget(spellId)
-					ApplySpells()
-					Populate()
-				end)
-
-				remove:SetPoint("TOPLEFT", section, "TOPLEFT",
-					columnX + SPELL_COLUMN_WIDTH - REMOVE_COLUMN_INSET, rowY - 4)
-			end
-
-			column = column + 1
-
-			if column >= SPELL_COLUMNS then
-				column = 0
-				rowY = rowY - SPELL_ROW_HEIGHT
-			end
-		end
-
-		-- A row left half filled still takes its own line.
-		if column > 0 then
-			rowY = rowY - SPELL_ROW_HEIGHT
-		end
-
-		return rowY
-	end
-
-	function Populate()
-		for _, section in pairs(sections) do
-			section:Hide()
-		end
-
-		for _, entry in pairs(buttons) do
-			entry.Button:Hide()
-		end
-
-		sections, buttons, rows = {}, {}, {}
-
-		local groups = spells:SpellGroups()
-		local y = 0
-
-		for _, group in ipairs(groups) do
-			local section = CreateFrame("Frame", nil, scrollContent)
-			section:SetPoint("TOPLEFT", scrollContent, "TOPLEFT", 0, 0)
-			section:SetWidth(SPELL_COLUMNS * SPELL_COLUMN_WIDTH)
-			section:Hide()
-			sections[group.Key] = section
-
-			section:SetHeight(math.max(-BuildRows(section, group), 1))
-
-			local title, r, g, b = GroupLook(group.Key)
-
-			local button = CreateFrame("Button", nil, sidebar, "BackdropTemplate")
-			button:SetHeight(SIDEBAR_ROW_HEIGHT)
-			button:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, y)
-			button:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", 0, y)
-			button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-			button:SetBackdropColor(0, 0, 0, 0)
-
-			local accent = button:CreateTexture(nil, "OVERLAY")
-			accent:SetWidth(2)
-			accent:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-			accent:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
-			accent:SetColorTexture(r, g, b, 0)
-
-			local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-			highlight:SetAllPoints()
-			highlight:SetColorTexture(1, 1, 1, 0.05)
-
-			local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-			label:SetPoint("LEFT", button, "LEFT", 8, 0)
-			label:SetText(title)
-			label:SetTextColor(r, g, b, 1)
-
-			local key = group.Key
-
-			button:SetScript("OnClick", function()
-				Select(key)
-			end)
-
-			buttons[key] = { Button = button, Accent = accent, R = r, G = g, B = b }
-			y = y - SIDEBAR_ROW_GAP
-		end
-
-		-- Back to whatever was open rather than the first section: a rebuild happens because the
-		-- player just added or removed something, and they are still looking at Custom.
-		if selectedKey and sections[selectedKey] then
-			Select(selectedKey)
-		elseif groups[1] then
-			Select(groups[1].Key)
-		end
-	end
-
-	Populate()
-
-	-- Rebuilt only where a name has actually turned up since. The list is around fifty frames and
-	-- nothing releases them, so a page the player opens and closes a few times would otherwise
-	-- orphan that many again each time; once the client knows every name, this stops firing.
-	parent:HookScript("OnShow", function()
-		for _, row in ipairs(rows) do
-			if row.Label ~= SpellLabel(row.SpellId) then
-				Populate()
-
-				return
-			end
-		end
-	end)
-end
-
 ---@param content table
 ---@param options FrameAurasBuffOptions
 local function BuildBuffs(content, options)
@@ -576,7 +289,7 @@ local function BuildSpells(content)
 
 	local tracked = helpers:BuildDivider(content, L["Tracked buffs"], blurb)
 
-	BuildSpellList(content, tracked)
+	spellListPage:Build(content, tracked, spells, moduleName.FrameAuras)
 end
 
 ---@param content table
@@ -777,8 +490,13 @@ function M:Build(panel)
 	local enabledEverywhere = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
 		moduleName.FrameAuras)
 
+	-- Half gaps around this row, since the tabs below need the rest of the window's height.
+	local showPets = helpers:BuildSwitch(panel, options, "ShowPets", L["Show on pets"],
+		L["Shows these buffs and debuffs on party and raid pet frames too."], nil, moduleName.FrameAuras)
+	showPets:SetPoint("TOPLEFT", enabledEverywhere, "BOTTOMLEFT", 0, -verticalSpacing / 2)
+
 	local tabContainer = CreateFrame("Frame", nil, panel)
-	tabContainer:SetPoint("TOPLEFT", enabledEverywhere, "BOTTOMLEFT", 0, -verticalSpacing)
+	tabContainer:SetPoint("TOPLEFT", showPets, "BOTTOMLEFT", 0, -verticalSpacing / 2)
 	tabContainer:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
 	tabContainer:SetHeight(TAB_HEIGHT + 34)
 

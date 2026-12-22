@@ -53,6 +53,26 @@ local function MutateTableInPlace(target, source)
 	end
 end
 
+---Swaps the live settings for a stored profile's.
+---@param payload table The stored profile, which is only read.
+local function ApplyPayload(payload)
+	for _, k in ipairs(M.PayloadKeys) do
+		local source = payload[k]
+
+		-- An options page keeps the tables it was built with, so one the snapshot lacks has to be
+		-- filled in before the swap would delete it.
+		if k == "Modules" and migrator then
+			source = mini:CopyTable(migrator:GetModuleDefaults(), DeepCopy(source))
+		end
+
+		if type(source) == "table" and type(db[k]) == "table" then
+			MutateTableInPlace(db[k], source)
+		else
+			db[k] = DeepCopy(source)
+		end
+	end
+end
+
 local function GetCharKey()
 	local name = UnitName("player")
 	local realm = GetRealmName()
@@ -157,15 +177,7 @@ function M:DeleteProfile(name)
 		local remaining = M:GetProfileNames()
 		if remaining[1] then
 			local payload = db.Profiles[remaining[1]]
-			for _, k in ipairs(M.PayloadKeys) do
-				if type(payload[k]) == "table" and type(db[k]) == "table" then
-					MutateTableInPlace(db[k], payload[k])
-				elseif payload[k] ~= nil then
-					db[k] = DeepCopy(payload[k])
-				else
-					db[k] = nil
-				end
-			end
+			ApplyPayload(payload)
 			db.ActiveProfile = remaining[1]
 			-- Heal keys the snapshot predates (same as SwitchProfile), before the callbacks
 			-- refresh the config panels against the new payload.
@@ -206,15 +218,7 @@ function M:SwitchProfile(name)
 	if db.ActiveProfile == name then return end
 	M:SaveCurrentProfile()
 	local payload = db.Profiles[name]
-	for _, k in ipairs(M.PayloadKeys) do
-		if type(payload[k]) == "table" and type(db[k]) == "table" then
-			MutateTableInPlace(db[k], payload[k])
-		elseif payload[k] ~= nil then
-			db[k] = DeepCopy(payload[k])
-		else
-			db[k] = nil
-		end
-	end
+	ApplyPayload(payload)
 	db.ActiveProfile = name
 	-- Fill any keys that were missing from the snapshot (e.g. added in later migrations).
 	migrator:FillDefaults()

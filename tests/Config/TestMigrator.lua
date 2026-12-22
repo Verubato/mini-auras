@@ -219,7 +219,7 @@ fw.describe("Migrator - retired settings in stored profiles", function()
 	end)
 
 	fw.it("keeps the tracked-spell deltas across a login", function()
-		-- Both modules store their lists as deltas against a curated set, keyed by spell id, so
+		-- Each module stores its list as deltas against a curated set, keyed by spell id, so
 		-- the schema has nothing to match them on.
 		_G.MiniAurasDB = nil
 
@@ -229,6 +229,8 @@ fw.describe("Migrator - retired settings in stored profiles", function()
 		db.Modules.ImportantAuras.Spells.Enabled[101] = true
 		db.Modules.FrameAuras.Spells.Disabled[222] = true
 		db.Modules.FrameAuras.Spells.Custom[333] = true
+		db.Modules.TargetFocusAuras.Spells.Disabled[444] = true
+		db.Modules.TargetFocusAuras.Spells.Custom[555] = true
 
 		local modules = migrator:GetAndUpgradeDb().Modules
 
@@ -237,6 +239,8 @@ fw.describe("Migrator - retired settings in stored profiles", function()
 		assert(modules.ImportantAuras.Spells.Enabled[101] == true, "a default-off spell stays switched on")
 		assert(modules.FrameAuras.Spells.Disabled[222] == true, "the frame aura opt-outs survive")
 		assert(modules.FrameAuras.Spells.Custom[333] == true, "and its hand-added spells")
+		assert(modules.TargetFocusAuras.Spells.Disabled[444] == true, "the target and focus opt-outs survive")
+		assert(modules.TargetFocusAuras.Spells.Custom[555] == true, "and their hand-added spells")
 	end)
 
 	fw.it("keeps the portrait's ticked buffs across a login", function()
@@ -3027,5 +3031,121 @@ fw.describe("Migrator - the v90 Target & Focus filters", function()
 
 		AssertOpen(db)
 		assert(db.Modules.TargetFocusAuras.Enabled.World == true, "still switched on")
+	end)
+end)
+
+fw.describe("Migrator - the v91 Target & Focus spell list", function()
+	---@param disabled number
+	---@param custom number
+	local function Old(disabled, custom)
+		return {
+			Modules = {
+				FrameAuras = { Spells = { Disabled = { [disabled] = true }, Custom = { [custom] = true } } },
+				TargetFocusAuras = { Size = 30 },
+			},
+		}
+	end
+
+	---@param vars table
+	---@param disabled number
+	---@param custom number
+	local function AssertCopied(vars, disabled, custom)
+		local from = vars.Modules.FrameAuras.Spells
+		local to = vars.Modules.TargetFocusAuras.Spells
+
+		fw.eq(to.Disabled[disabled], true, "the opt-out came across")
+		fw.eq(to.Custom[custom], true, "and the hand-added spell")
+		fw.eq(from.Disabled[disabled], true, "Frame Auras keeps its own")
+		fw.eq(from.Custom[custom], true)
+		assert(to ~= from and to.Disabled ~= from.Disabled and to.Custom ~= from.Custom, "nothing is shared")
+	end
+
+	---@param vars table
+	local function AssertEmpty(vars)
+		local to = vars.Modules.TargetFocusAuras.Spells
+
+		fw.is_nil(next(to.Disabled))
+		fw.is_nil(next(to.Custom))
+	end
+
+	fw.it("copies the list the rows were reading", function()
+		local vars = Old(774, 555)
+		vars.Version = 90
+
+		assert(migrator:UpgradeToVersion91(vars) == true)
+
+		AssertCopied(vars, 774, 555)
+		fw.eq(vars.Modules.TargetFocusAuras.Size, 30, "the other settings stay")
+		fw.eq(vars.Version, 91)
+	end)
+
+	fw.it("gives every stored profile a copy of its own list", function()
+		local vars = Old(1, 2)
+		vars.Version = 90
+		vars.Profiles = { A = Old(3, 4), B = Old(5, 6) }
+
+		migrator:UpgradeToVersion91(vars)
+
+		AssertCopied(vars, 1, 2)
+		AssertCopied(vars.Profiles.A, 3, 4)
+		AssertCopied(vars.Profiles.B, 5, 6)
+		fw.is_nil(vars.Profiles.A.Modules.TargetFocusAuras.Spells.Disabled[1], "not the live one")
+	end)
+
+	fw.it("keeps the list of a profile that never held the module", function()
+		local old = Old(3, 4)
+		old.Modules.TargetFocusAuras = nil
+		local vars = { Version = 90, Modules = {}, Profiles = { Old = old } }
+
+		migrator:UpgradeToVersion91(vars)
+
+		AssertCopied(old, 3, 4)
+	end)
+
+	fw.it("starts on an empty list where Frame Auras has none to copy", function()
+		local profiles = {
+			Bare = { Modules = {} },
+			Broken = { Modules = { FrameAuras = "x", TargetFocusAuras = false } },
+			NoList = { Modules = { FrameAuras = {}, TargetFocusAuras = {} } },
+			BadMaps = { Modules = { FrameAuras = { Spells = { Disabled = 1 } }, TargetFocusAuras = {} } },
+			NoModules = {},
+			NotATable = "x",
+		}
+		local vars = { Version = 90, Profiles = profiles }
+
+		assert(migrator:UpgradeToVersion91(vars) == true)
+
+		for _, name in ipairs({ "Bare", "Broken", "NoList", "BadMaps" }) do
+			AssertEmpty(profiles[name])
+		end
+
+		fw.is_nil(profiles.NoModules.Modules)
+	end)
+
+	fw.it("refuses to run against the wrong source version", function()
+		local vars = Old(1, 2)
+		vars.Version = 89
+
+		assert(migrator:UpgradeToVersion91(vars) == false)
+		fw.is_nil(vars.Modules.TargetFocusAuras.Spells, "and copies nothing")
+	end)
+
+	fw.it("copies the list on login, before the defaults can fill in an empty one", function()
+		local saved = Old(774, 555)
+		saved.Version = 90
+		saved.Profiles = { Other = Old(3, 4) }
+		_G.MiniAurasDB = saved
+
+		local db = migrator:GetAndUpgradeDb()
+
+		AssertCopied(db, 774, 555)
+		AssertCopied(db.Profiles.Other, 3, 4)
+	end)
+
+	fw.it("copies the list in an imported payload", function()
+		local payload = Old(774, 555)
+
+		assert(migrator:MigrateProfilePayload(payload, 90) == true)
+		AssertCopied(payload, 774, 555)
 	end)
 end)

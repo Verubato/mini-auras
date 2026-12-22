@@ -4,8 +4,10 @@ local mini = addon.Framework
 local L = addon.L
 local config = addon.Config
 local helpers = addon.Config.PanelHelpers
+local spellListPage = addon.Config.SpellListPage
 local moduleName = addon.Utils.ModuleName
 local dbDefaults = addon.Config.Defaults
+local spells = addon.Modules.TargetFocusAuras.Spells
 
 local verticalSpacing = mini.VerticalSpacing
 local horizontalSpacing = mini.HorizontalSpacing
@@ -14,6 +16,10 @@ local TRIPLE_COLUMNS = 3
 -- A slider stacks its name and its value box above the bar, so it needs more clearance over it.
 local SLIDER_TOP_GAP = verticalSpacing * 2.5
 local SLIDER_ROW_GAP = verticalSpacing * 3
+local TAB_STRIP_HEIGHT = 34
+-- The window measures its scroll range once, when the page is first shown, so both tabs share one
+-- height that fits inside its viewport.
+local TAB_HEIGHT = 540
 
 -- The frames are a fixed size, so the icons are given one in pixels.
 local BOUNDS = {
@@ -29,10 +35,9 @@ local M = {}
 
 config.TargetFocusAuras = M
 
----@param panel table
-function M:Build(panel)
-	local db = mini:GetSavedVars()
-	local options = db.Modules.TargetFocusAuras
+---@param content table
+---@param options TargetFocusAurasModuleOptions
+local function BuildSettings(content, options)
 	local columnWidth = mini:ColumnWidth(COLUMNS, 0, 0)
 	local tripleColumnWidth = mini:ColumnWidth(TRIPLE_COLUMNS, 0, 0)
 
@@ -45,7 +50,7 @@ function M:Build(panel)
 		local range = BOUNDS[key]
 
 		return helpers:BuildClampedSlider({
-			Parent = panel,
+			Parent = content,
 			LabelText = label,
 			Tooltip = tooltip,
 			Min = range.Min,
@@ -62,27 +67,26 @@ function M:Build(panel)
 	end
 
 	local blurb = mini:TextBlock({
-		Parent = panel,
+		Parent = content,
 		Lines = {
 			L["Replaces Blizzard's auras on the target and focus frames with these ones."],
-			L["Filtered draws from the spell list under Frame Auras, on the Spells tab."],
 		},
 	})
 
-	blurb:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-	blurb:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
+	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 
-	local enabledDivider = helpers:BuildDivider(panel, L["Enable in"], blurb)
-	local enabledRow = helpers:BuildEnableRow(panel, enabledDivider, options.Enabled, nil,
+	local enabledDivider = helpers:BuildDivider(content, L["Enable in"], blurb)
+	local enabledRow = helpers:BuildEnableRow(content, enabledDivider, options.Enabled, nil,
 		moduleName.TargetFocusAuras)
 
-	local settings = helpers:BuildDivider(panel, L["Settings"], enabledRow)
+	local settings = helpers:BuildDivider(content, L["Settings"], enabledRow)
 
-	local top = helpers:BuildSwitchRow(panel, options, {
+	local top = helpers:BuildSwitchRow(content, options, {
 		{
 			Key = "Filtered",
 			Label = L["Filtered"],
-			Tooltip = L["Filtered draws from the spell list under Frame Auras, on the Spells tab."],
+			Tooltip = L["Shows only the spells picked on the Spells tab."],
 		},
 		{
 			Key = "ShortBuffsOnly",
@@ -132,9 +136,9 @@ function M:Build(panel)
 		L["Scales this row's countdown and stack count text."], tripleColumnWidth)
 	fontScale.Slider:SetPoint("TOPLEFT", maxIcons.Slider, "TOPLEFT", tripleColumnWidth * 2, 0)
 
-	local purge = helpers:BuildDivider(panel, L["Purgeable buffs"], maxIcons.Slider)
+	local purge = helpers:BuildDivider(content, L["Purgeable buffs"], maxIcons.Slider)
 
-	local purgeGlow = helpers:BuildSwitch(panel, options, "PurgeGlow", L["Purge glow"],
+	local purgeGlow = helpers:BuildSwitch(content, options, "PurgeGlow", L["Purge glow"],
 		L["Lights up the buffs on an enemy that you can take off."], nil, moduleName.TargetFocusAuras)
 	purgeGlow:SetPoint("TOPLEFT", purge, "BOTTOMLEFT", 0, -verticalSpacing)
 
@@ -142,7 +146,7 @@ function M:Build(panel)
 	local UpdateSwatch
 
 	local customColor = mini:Checkbox({
-		Parent = panel,
+		Parent = content,
 		LabelText = L["Custom glow colour"],
 		Tooltip = L["Lights them up in a colour you pick, in place of the game's own gold."],
 		GetValue = function()
@@ -157,7 +161,7 @@ function M:Build(panel)
 	customColor:SetPoint("TOPLEFT", purgeGlow, "TOPLEFT", switchWidth, 0)
 
 	local swatch = mini:ColorSwatch({
-		Parent = panel,
+		Parent = content,
 		LabelText = L["Glow colour"],
 		Tooltip = L["The colour a buff you can take off an enemy lights up in."],
 		HasOpacity = false,
@@ -184,5 +188,61 @@ function M:Build(panel)
 	end
 
 	UpdateSwatch()
-	panel.OnMiniRefresh = UpdateSwatch
+	content.OnMiniRefresh = UpdateSwatch
+end
+
+---@param content table
+local function BuildSpells(content)
+	local blurb = mini:TextBlock({
+		Parent = content,
+		Lines = {
+			L["The buffs Filtered shows on a friendly target. Enemies ignore this list."],
+		},
+	})
+
+	blurb:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	blurb:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+
+	local tracked = helpers:BuildDivider(content, L["Tracked buffs"], blurb)
+
+	spellListPage:Build(content, tracked, spells, moduleName.TargetFocusAuras)
+end
+
+---@param panel table
+function M:Build(panel)
+	local options = mini:GetSavedVars().Modules.TargetFocusAuras
+
+	local tabContainer = CreateFrame("Frame", nil, panel)
+	tabContainer:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+	tabContainer:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
+	tabContainer:SetHeight(TAB_HEIGHT + TAB_STRIP_HEIGHT)
+
+	local builders = {
+		settings = function(content) BuildSettings(content, options) end,
+		spells = BuildSpells,
+	}
+
+	local tabCtrl = mini:CreateTabs({
+		Parent = tabContainer,
+		TabHeight = 28,
+		StripHeight = TAB_STRIP_HEIGHT,
+		TabFitToParent = true,
+		ContentInsets = { Top = verticalSpacing },
+		Tabs = {
+			{ Key = "settings", Title = L["Settings"] },
+			{ Key = "spells", Title = L["Spells"] },
+		},
+	})
+
+	for key, build in pairs(builders) do
+		local content = tabCtrl:GetContent(key)
+
+		if content then
+			local page = CreateFrame("Frame", nil, content)
+			page:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+			page:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, 0)
+			page:SetHeight(TAB_HEIGHT)
+			build(page)
+		end
+	end
 end

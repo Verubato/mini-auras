@@ -20,8 +20,8 @@ local BACKDROP = {
 }
 local testPartyFrames = {}
 local testArenaFrames = {}
--- Kept out of testPartyFrames on purpose: that list feeds GetAll's party anchors, and the
--- party modules must never attach their displays to a pet frame.
+-- Kept out of testPartyFrames, which feeds GetAll's party anchors, so a module only draws on the
+-- pet frame when it asks for it.
 local testPetFrame = nil
 local testFramesContainer = nil
 local testArenaContainer = nil
@@ -196,8 +196,8 @@ local function CreateTestArenaFrame(i)
 	return frame
 end
 
----A stand-in for a compact party pet frame, so pet CC has something to anchor its test icons
----to when no real pet frames exist (solo testing).
+---A stand-in for a compact party pet frame, for the modules that draw on pets to preview on when
+---no real pet frames exist (solo testing).
 local function CreateTestPetFrame()
 	local frame = CreateFrame("Frame", addonName .. "TestPetFrame", UIParent, "BackdropTemplate")
 	frame:SetSize(FRAME_WIDTH, PetHeight(FRAME_HEIGHT))

@@ -1022,6 +1022,32 @@ local function LoadForever(class)
 	return addon
 end
 
+fw.describe("Frame Auras page - Show on pets", function()
+	fw.it("writes its own setting and redraws only this module", function()
+		local addon = Load()
+
+		addon.Config:EnsureWindow()
+
+		local options = addon.Framework:GetSavedVars().Modules.FrameAuras
+		local switch = assert(SwitchFor(addon, addon.L["Show on pets"]), "the switch is on the page")
+		local realApply = addon.Config.Apply
+		local applied = {}
+
+		addon.Config.Apply = function(self, settingsKey)
+			applied[#applied + 1] = settingsKey or "everything"
+
+			return realApply(self, settingsKey)
+		end
+
+		fw.eq(options.ShowPets, false, "it ships off")
+		switch:GetScript("OnClick")(switch)
+		addon.Config.Apply = realApply
+
+		fw.eq(options.ShowPets, true)
+		fw.eq(table.concat(applied, ","), "FrameAuras")
+	end)
+end)
+
 fw.describe("Frame Auras page - the missing buff blurb", function()
 	fw.it("names every buff a priest can be missing on the 1.x client", function()
 		local addon = LoadForever("PRIEST")

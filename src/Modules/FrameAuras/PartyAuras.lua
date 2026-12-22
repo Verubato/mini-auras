@@ -143,6 +143,10 @@ local SIDES = { "Buffs", "Debuffs" }
 local TEST_FIELDS = { Buffs = "TestBuffs", Debuffs = "TestDebuffs" }
 -- What a stand-in icon shows for a centred stack count, where a live icon shows the real one.
 local PREVIEW_STACK_COUNT = "3"
+-- The party's pets and the player's own.
+local MAX_PARTY_PETS = (MAX_PARTY_MEMBERS or 4) + 1
+-- Where the shared walk over the raid frames stops.
+local MAX_RAID = MAX_RAID_MEMBERS or 40
 
 addon.Modules.FrameAuras = addon.Modules.FrameAuras or {}
 
@@ -183,6 +187,7 @@ local rosterGate
 ---@type EventGate?
 local cvarGate
 local loadFrame
+local QueuePetPass
 ---@type UnitStatePollerSubscriber?
 local stateSub
 local hooked = false
@@ -219,8 +224,15 @@ local function SideOptions(side)
 	return options and options[side] or nil
 end
 
----The compact party and raid member frames the client is showing, and nothing else. Refilled in
----place.
+---Whether the pet frames get the same rows as the player ones.
+---@return boolean
+local function ShowsPets()
+	local options = Options()
+
+	return options ~= nil and options.ShowPets == true
+end
+
+---The compact party and raid frames the client is showing, pets among them. Refilled in place.
 ---
 ---The standard party frames are left out. The two cvars below only reach the compact ones, so a
 ---row drawn on a standard frame would sit on top of Blizzard's own rather than in place of it.
@@ -238,10 +250,33 @@ local function BlizzardFrames()
 
 	frames:BlizzardFrames(true, frameScratch)
 
+	-- The client numbers pets on from the members, so a full raid's pets sit past the last member.
+	local raidIndex = MAX_RAID + 1
+	local raidFrame = _G["CompactRaidFrame" .. raidIndex]
+
+	while raidFrame do
+		if raidFrame:IsVisible() then
+			frameScratch[#frameScratch + 1] = raidFrame
+		end
+
+		raidIndex = raidIndex + 1
+		raidFrame = _G["CompactRaidFrame" .. raidIndex]
+	end
+
+	-- Walked with pets switched off too, so that switching them off clears the rows they hold.
+	for index = 1, MAX_PARTY_PETS do
+		local frame = _G["CompactPartyFramePet" .. index]
+
+		if frame and frame:IsVisible() then
+			frameScratch[#frameScratch + 1] = frame
+		end
+	end
+
 	-- The stand-ins test mode puts up for a solo player. Without them a preview outside a group
 	-- has nothing to draw on, because the client's own frames are all empty.
 	if testModeActive then
 		mini:Append(frames:GetTestFrames(), frameScratch)
+		frameScratch[#frameScratch + 1] = frames:GetTestPetFrame()
 	end
 
 	return frameScratch
@@ -260,7 +295,7 @@ local function RawUnitFor(frame)
 	return unit
 end
 
----Whether a frame is showing a pet, which never gets a row.
+---Whether a frame is showing a pet.
 ---@param frame table
 ---@return boolean
 local function IsPetFrame(frame)
@@ -269,11 +304,18 @@ local function IsPetFrame(frame)
 	return unit ~= nil and string.find(unit, "pet", 1, true) ~= nil
 end
 
----The unit a frame is showing, or nil when the client will not say or it is a pet.
+---Whether a frame gets no rows because it is showing a pet and pets are switched off.
+---@param frame table
+---@return boolean
+local function IsHiddenPet(frame)
+	return IsPetFrame(frame) and not ShowsPets()
+end
+
+---The unit a frame is showing, or nil when the client will not say or it is a pet that gets no rows.
 ---@param frame table
 ---@return string?
 local function UnitFor(frame)
-	if IsPetFrame(frame) then
+	if IsHiddenPet(frame) then
 		return nil
 	end
 
@@ -1207,7 +1249,7 @@ local function SyncKick(entry, wanted)
 
 	entry.DebuffsWanted = wanted
 
-	if entry.Debuffs and ShowsKicks() and unit then
+	if entry.Debuffs and ShowsKicks() and unit and not IsPetFrame(entry.Frame) then
 		EnsureKickContainer(entry)
 
 		if entry.KickUnit ~= unit then
@@ -1285,7 +1327,7 @@ end
 ---@param entry FrameAurasEntry
 ---@return table? kickFrame The frame the preview row has to chain after.
 local function ApplyKickPreview(entry)
-	if not ShowsKicks() then
+	if not ShowsKicks() or IsPetFrame(entry.Frame) then
 		ClearKickPreview(entry)
 
 		return nil
@@ -1585,6 +1627,13 @@ local function ApplyEntry(entry)
 			entry.Debuffs:SetShown(false)
 		end
 
+		-- An entry built while the switch was on, or for a player, still has to drop its preview.
+		if IsHiddenPet(entry.Frame) then
+			ClearTestIcons(entry)
+
+			return
+		end
+
 		for _, side in ipairs(SIDES) do
 			ApplyTestSide(entry, side)
 		end
@@ -1653,7 +1702,7 @@ local function EnsureEntry(frame, occupantMoved)
 		local buildable
 
 		if testModeActive then
-			buildable = not IsPetFrame(frame) and frames:IsAnchorUsable(frame)
+			buildable = not IsHiddenPet(frame) and frames:IsAnchorUsable(frame)
 		else
 			buildable = HasUnitForSure(unit)
 		end
@@ -1719,6 +1768,15 @@ local function ApplyToFrame(frame, occupantMoved)
 	end
 end
 
+---Makes every pet frame re-read its unit, because a new pet comes in under the token the old one had.
+QueuePetPass = moduleUtil:Coalesced(function()
+	for frame in pairs(watchers) do
+		if IsPetFrame(frame) then
+			ApplyToFrame(frame, true)
+		end
+	end
+end)
+
 ---Brings every frame on screen up to date, and hands the poller the units they hold.
 ---
 ---Seeded from this walk rather than from the entries, because a frame whose unit the client will
@@ -1762,6 +1820,16 @@ QueueApplyToAll = moduleUtil:Coalesced(ApplyToAll)
 local function QueueOccupantPass()
 	occupantsMoved = true
 	QueueApplyToAll()
+end
+
+---@param _frame table
+---@param event string
+local function OnRosterEvent(_frame, event)
+	if event ~= "UNIT_PET" then
+		QueueOccupantPass()
+	elseif ShowsPets() then
+		QueuePetPass()
+	end
 end
 
 ---@return boolean
@@ -1987,7 +2055,7 @@ local function InstallHooks()
 	-- Deferred a frame, since this fires as the loading screen ends and the compact frames have not
 	-- finished settling onto their real units until after it. Coalesced too, because a roster
 	-- forming fires one of these per member joining.
-	eventsFrame:SetScript("OnEvent", QueueOccupantPass)
+	eventsFrame:SetScript("OnEvent", OnRosterEvent)
 
 	-- A frame passed over for having nobody on it gets no set-unit call of its own when someone
 	-- turns up under a token it was already holding, so the roster is what says to look again.
@@ -1997,11 +2065,12 @@ local function InstallHooks()
 	-- on a frame, and the client gives none while one is up. This is the pass that builds what the
 	-- world-entering pass had to skip.
 	--
-	-- Every one of them can also seat a new player behind a token a frame keeps.
+	-- The roster and loading events can also seat a new player behind a token a frame keeps.
 	rosterGate = eventGate:New(eventsFrame, {
 		"GROUP_ROSTER_UPDATE",
 		"PLAYER_ENTERING_WORLD",
 		"LOADING_SCREEN_DISABLED",
+		"UNIT_PET",
 	})
 
 	-- A unit walking into the player's visible world has no event, so the client will not say for

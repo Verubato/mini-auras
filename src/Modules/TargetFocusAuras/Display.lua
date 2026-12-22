@@ -14,7 +14,7 @@ local frames = addon.Core.Frames
 local growAnchors = addon.Core.GrowAnchors
 local pixels = addon.Core.Pixels
 local testSpells = addon.Core.TestSpells
-local spells = addon.Modules.FrameAuras.Spells
+local spells = addon.Modules.TargetFocusAuras.Spells
 
 -- Stands in for Blizzard's own aura rows on the target and focus frames. Like Blizzard's, a friend
 -- has its buffs nearest the frame and anyone else has its debuffs there.
@@ -85,8 +85,6 @@ local HOST_SPECS = {
 	{ Global = "TargetFrame", Unit = "target", Event = "PLAYER_TARGET_CHANGED" },
 	{ Global = "FocusFrame", Unit = "focus", Event = "PLAYER_FOCUS_CHANGED" },
 }
-
-addon.Modules.TargetFocusAuras = addon.Modules.TargetFocusAuras or {}
 
 ---@class TargetFocusAurasDisplay
 local M = {}

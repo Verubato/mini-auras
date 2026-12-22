@@ -238,6 +238,47 @@ fw.describe("ProfileManager - switching", function()
 		assert(db.FadeWithParent ~= nil, "FillDefaults restored the missing key")
 		profileManager:SwitchProfile("Default")
 	end)
+
+	fw.it("fills a module the snapshot lacks in place, without writing to the snapshot", function()
+		local alerts = db.Modules.Alerts
+		local icons = alerts.Icons
+		local stored = db.Profiles.Alt.Modules.Alerts
+
+		db.Profiles.Alt.Modules.Alerts = nil
+		profileManager:SwitchProfile("Alt")
+
+		local snapshot = db.Profiles.Alt.Modules.Alerts
+		local sameModule, sameIcons = db.Modules.Alerts == alerts, alerts.Icons == icons
+
+		db.Profiles.Alt.Modules.Alerts = stored
+		profileManager:SwitchProfile("Default")
+
+		assert(sameModule and sameIcons, "an options page keeps the tables it was built with")
+		assert(snapshot == nil, "the stored profile is only read")
+	end)
+
+	fw.it("keeps every value the snapshot does have", function()
+		local modules = db.Profiles.Alt.Modules
+		local storedSpells = modules.FrameAuras.Spells
+		local storedPlace = modules.CrowdControl.Enabled.World
+
+		modules.FrameAuras.Spells = { Disabled = {}, Custom = {} }
+		modules.CrowdControl.Enabled.World = false
+		db.Modules.FrameAuras.Spells.Custom[12345] = true
+		profileManager:SwitchProfile("Alt")
+
+		local spells = db.Modules.FrameAuras.Spells
+		local place = db.Modules.CrowdControl.Enabled.World
+		local empty = next(spells.Disabled) == nil and next(spells.Custom) == nil
+
+		profileManager:SwitchProfile("Default")
+		db.Modules.FrameAuras.Spells.Custom[12345] = nil
+		db.Profiles.Alt.Modules.FrameAuras.Spells = storedSpells
+		db.Profiles.Alt.Modules.CrowdControl.Enabled.World = storedPlace
+
+		assert(place == false, "a switch that is off stays off")
+		assert(empty, "an empty list stays empty")
+	end)
 end)
 
 fw.describe("ProfileManager - lifecycle operations", function()

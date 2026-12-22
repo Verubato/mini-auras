@@ -732,16 +732,22 @@ so an updated curated list still reaches existing profiles.
 Sidebar: General > Frame Auras. Draws the auras on Blizzard's own party and raid frames, in place
 of the ones the game puts there. Separate from Important Auras, which adds a row of tracked CC and
 defensive icons on top of whatever else is on a frame; this one **replaces** what Blizzard draws.
-Pet frames are skipped entirely and get no frame auras of either kind (since 5.43.4).
+Pet frames get no frame auras unless **Show on pets** is on (off by default).
 
 Enable in (defaults): all five on (World, Arena, Battlegrounds, Dungeons, Raid). The row sits above
 the sub-tabs and covers every part, so unticking Raid and Battlegrounds turns Frame Auras off in
 groups above five. Blizzard's own rows come back only where MiniAuras hid them, with the value
 they had, and a row the player had off is never turned on.
 
+Show on pets sits under that row and covers both the Buffs and Debuffs rows. The game's raid-style
+party and raid pet frames then get the same rows, filters, sizes, and spell list as the players.
+They never get a kick icon or a Missing Buff icon. The player's own pet frame beside the player
+frame, and the pets on the standard party frames, are not covered. The game draws no auras of its
+own on raid-style pet frames, so with the switch off they stay empty.
+
 Four sub-tabs: Buffs, Debuffs, Missing Buff, and Spells. The first three each carry their own
-switch, and **all three ship switched off**. Spells is the buff whitelist that the Buffs tab and
-the Target & Focus page filter against.
+switch, and **all three ship switched off**. Spells is the buff whitelist that the Buffs tab
+filters against. Target & Focus has its own list, on its own Spells tab.
 
 **Buffs sub-tab.** Replaces the buff row on the party and raid frames, shipping in the bottom right
 corner growing left and wrapping upward. The Anchor, Grow, and Offset X/Y controls move it
@@ -899,6 +905,10 @@ where the game puts it. A friendly unit never gets the purge glow, even one you 
 game's own icons are invisible but still take the mouse, so an empty spot under the frame can show a
 tooltip for a buff the filters hide.
 
+Two sub-tabs: Settings and Spells. Every control below is on Settings. Spells holds the buff list
+that **Filtered** uses, laid out by class with a Custom section for spells you add. It is separate
+from the list under Frame Auras, so a change to one never affects the other.
+
 - **Enable in** - World, Arena, Battlegrounds, Dungeons, and Raids, **all off** by default. It is
   its own module, so it works with every Frame Auras part switched off. Test mode previews the rows
   once at least one place is ticked, wherever you are standing.
@@ -909,8 +919,7 @@ tooltip for a buff the filters hide.
 - **Icons per row** 1-12 (default 6) - a line is as wide as that many of the larger icons it can
   show, so it can hold more of the smaller ones. The Test mode preview always wraps at this number.
 - **Font Scale** 0.5-2.0 (default 1.0).
-- **Filtered** (off) - on a friendly unit, show only the buffs ticked on the Spells tab under
-  Frame Auras.
+- **Filtered** (off) - on a friendly unit, show only the buffs ticked on the Spells sub-tab.
   An enemy shows all of its buffs.
 - **Only short buffs** (off) - hides buffs that run longer than two minutes.
 - **My buffs** (off) - on a friendly target, only the buffs you cast yourself.

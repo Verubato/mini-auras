@@ -456,6 +456,7 @@ end
 ---@field Apply fun(self: table, settingsKey: string?)
 ---@field Migrator DbMigrator
 ---@field Window table? The options window, nil until EnsureWindow has built it.
+---@field SpellListPage SpellListPage
 ---@field TabController TabReturn? Nil until EnsureWindow has built the window.
 ---@field General GeneralConfig
 ---@field Portraits PortraitsConfig

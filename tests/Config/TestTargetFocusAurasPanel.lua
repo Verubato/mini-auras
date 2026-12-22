@@ -1,5 +1,5 @@
 -- The Target & Focus options page: that it is in the menu, that its controls reach its own
--- settings, and that the spell list it borrows from Frame Auras still reaches it.
+-- settings, and that its spell list is edited apart from the Frame Auras one.
 
 local fw = require("Framework")
 local harness = require("AddonHarness")
@@ -186,7 +186,7 @@ fw.describe("Target & Focus page", function()
 		assert(swatch:IsShown() and swatch.Label:IsShown(), "the swatch follows the switch")
 
 		options.PurgeCustomColor = false
-		addon.Config.TabController:GetContent("TargetFocusAuras"):MiniRefresh()
+		addon.Framework.GUI.RefreshPanelTree(addon.Config.TabController:GetContent("TargetFocusAuras"))
 		assert(not swatch:IsShown(), "and a change of profile")
 	end)
 
@@ -215,40 +215,278 @@ fw.describe("Target & Focus page", function()
 
 		assert(enabled.Arena == true and enabled.World == false, "only the place clicked")
 	end)
+end)
 
-	fw.it("is redrawn by an edit to the shared spell list", function()
-		local addon = Load()
+fw.describe("Target & Focus page - the Spells tab", function()
+	-- An id no list ships, so its row can only sit in the Custom section.
+	local CUSTOM = 9999999
+	local OTHER_CUSTOM = 9999998
 
-		addon.Config:EnsureWindow()
-
-		local module = addon.Modules.TargetFocusAurasModule
-		local realRefresh = module.Refresh
-		local redrawn = 0
-
-		module.Refresh = function(self, ...)
-			redrawn = redrawn + 1
-
-			return realRefresh(self, ...)
-		end
-
-		local page = addon.Config.TabController:GetContent("FrameAuras")
-		local box
+	---@param addon table
+	---@param key string
+	---@return table? box The page's spell picker.
+	local function PickerOn(addon, key)
+		local page = addon.Config.TabController:GetContent(key)
 
 		for _, frame in ipairs(WowMock.Frames) do
 			if frame.OnAccept and frame:GetScript("OnArrowPressed") and Inside(frame, page) then
-				box = frame
+				return frame
 			end
 		end
 
-		fw.not_nil(box, "the spells tab offers the picker")
+		return nil
+	end
 
-		addon.Modules.FrameAuras.Spells:SetTracked(REJUVENATION, false)
-		box:SetText(tostring(REJUVENATION))
+	---@param addon table
+	---@param key string
+	---@param spellId number
+	local function Pick(addon, key, spellId)
+		local box = assert(PickerOn(addon, key), "the " .. key .. " spells tab offers the picker")
+
+		box:SetText(tostring(spellId))
 		box:GetScript("OnEnterPressed")(box)
+	end
 
-		module.Refresh = realRefresh
+	---The spell list's own toggle for a spell, whose label ends in the id.
+	---@param addon table
+	---@param key string
+	---@param spellId number
+	---@return table
+	local function SpellToggle(addon, key, spellId)
+		local page = addon.Config.TabController:GetContent(key)
 
-		fw.truthy(addon.Modules.FrameAuras.Spells:IsTracked(REJUVENATION), "the picker tracked it")
-		assert(redrawn > 0, "and the target rows were redrawn")
+		for _, frame in ipairs(WowMock.Frames) do
+			local label = frame.__options and frame.__options.LabelText
+
+			if label and label:find(tostring(spellId), 1, true) and Inside(frame, page) then
+				return frame
+			end
+		end
+
+		error("no toggle for " .. spellId .. " on " .. key)
+	end
+
+	---Runs an edit and says which modules it redrew.
+	---@param addon table
+	---@param edit fun()
+	---@return string[] applied
+	local function Applied(addon, edit)
+		local realApply = addon.Config.Apply
+		local applied = {}
+
+		addon.Config.Apply = function(self, settingsKey)
+			applied[#applied + 1] = settingsKey or "everything"
+
+			return realApply(self, settingsKey)
+		end
+
+		local ok, err = pcall(edit)
+
+		addon.Config.Apply = realApply
+		assert(ok, err)
+
+		return applied
+	end
+
+	for _, case in ipairs({
+		{ Key = "TargetFocusAuras", Other = "FrameAuras" },
+		{ Key = "FrameAuras", Other = "TargetFocusAuras" },
+	}) do
+		fw.it("adds a picked spell to the " .. case.Key .. " list only", function()
+			local addon = Load()
+
+			addon.Config:EnsureWindow()
+
+			local applied = Applied(addon, function()
+				Pick(addon, case.Key, CUSTOM)
+			end)
+
+			fw.eq(addon.Modules[case.Key].Spells:IsTracked(CUSTOM), true)
+			fw.eq(addon.Modules[case.Other].Spells:IsTracked(CUSTOM), false)
+			fw.eq(table.concat(applied, ","), case.Key, "only its own module is redrawn")
+		end)
+
+		fw.it("switches a curated spell off on the " .. case.Key .. " list only", function()
+			local addon = Load()
+
+			addon.Config:EnsureWindow()
+
+			local applied = Applied(addon, function()
+				Click(SpellToggle(addon, case.Key, REJUVENATION))
+			end)
+
+			fw.eq(addon.Modules[case.Key].Spells:IsTracked(REJUVENATION), false)
+			fw.eq(addon.Modules[case.Other].Spells:IsTracked(REJUVENATION), true)
+			fw.eq(table.concat(applied, ","), case.Key, "only its own module is redrawn")
+		end)
+	end
+
+	---Whether the Custom section has a row for a spell. A rebuilt section stays behind, so the live
+	---one is told by the picker sitting on it.
+	---@param addon table
+	---@param key string
+	---@param spellId number
+	---@return boolean
+	local function HasRow(addon, key, spellId)
+		local section = assert(PickerOn(addon, key)):GetParent()
+
+		for _, frame in ipairs(WowMock.Frames) do
+			local label = frame.__options and frame.__options.LabelText
+
+			if label and label:find(tostring(spellId), 1, true) and frame:GetParent() == section then
+				return true
+			end
+		end
+
+		return false
+	end
+
+	---The spells page itself, which is what the client shows when the tab is picked.
+	---@param addon table
+	---@param key string
+	---@return table
+	local function SpellsPage(addon, key)
+		local page = addon.Config.TabController:GetContent(key)
+		local frame = assert(PickerOn(addon, key)):GetParent()
+		local found
+
+		while frame and frame ~= page do
+			if frame:GetScript("OnShow") then
+				found = frame
+			end
+
+			frame = frame:GetParent()
+		end
+
+		return assert(found, "something on the page listens for being shown")
+	end
+
+	---Opens the spells page. The client runs OnShow on a page whose parent is shown and this mock
+	---does not, so it is run by hand.
+	---@param addon table
+	---@param key string
+	local function ShowSpellsPage(addon, key)
+		local page = SpellsPage(addon, key)
+		local frame = page
+
+		while frame do
+			frame:Show()
+			frame = frame:GetParent()
+		end
+
+		page:GetScript("OnShow")(page)
+		assert(page:IsVisible(), "the page is on screen")
+	end
+
+	for _, key in ipairs({ "TargetFocusAuras", "FrameAuras" }) do
+		fw.it("shows the new profile's own spells on the " .. key .. " page after a switch", function()
+			local addon = Load()
+			local vars = addon.Framework:GetSavedVars()
+			local profiles = addon.Core.ProfileManager
+
+			addon.Config:EnsureWindow()
+			profiles:CreateProfile("Other", nil)
+			vars.Profiles.Other.Modules[key].Spells.Custom[OTHER_CUSTOM] = true
+			Pick(addon, key, CUSTOM)
+			ShowSpellsPage(addon, key)
+			assert(HasRow(addon, key, CUSTOM), "the picked spell has a row to begin with")
+
+			profiles:SwitchProfile("Other")
+
+			assert(HasRow(addon, key, OTHER_CUSTOM), "the new profile's spell has a row")
+			assert(not HasRow(addon, key, CUSTOM), "and the old one's is gone")
+		end)
+
+		fw.it("leaves a hidden " .. key .. " page alone until it is opened", function()
+			local addon = Load()
+			local vars = addon.Framework:GetSavedVars()
+			local profiles = addon.Core.ProfileManager
+
+			addon.Config:EnsureWindow()
+			profiles:CreateProfile("Other", nil)
+			vars.Profiles.Other.Modules[key].Spells.Custom[OTHER_CUSTOM] = true
+			Pick(addon, key, CUSTOM)
+			addon.Config.Window:Hide()
+
+			local section = PickerOn(addon, key):GetParent()
+
+			profiles:SwitchProfile("Other")
+			assert(PickerOn(addon, key):GetParent() == section, "a hidden page is not rebuilt")
+
+			ShowSpellsPage(addon, key)
+
+			assert(HasRow(addon, key, OTHER_CUSTOM), "the added spell has a row")
+			assert(not HasRow(addon, key, CUSTOM), "and the removed one has none")
+		end)
+
+		fw.it("empties the " .. key .. " Custom section on a reset", function()
+			local addon = Load()
+
+			addon.Config:EnsureWindow()
+			Pick(addon, key, CUSTOM)
+			ShowSpellsPage(addon, key)
+			addon.Core.ProfileManager:ResetCurrentProfileToDefaults()
+			addon.Framework.GUI.RefreshPanelTree(addon.Config.TabController:GetContent(key))
+
+			assert(not HasRow(addon, key, CUSTOM), "the reset took the spell and its row")
+		end)
+	end
+
+	for _, case in ipairs({
+		{ Label = "without the module" },
+		{ Label = "with only a spell list", Stored = { Spells = { Disabled = {}, Custom = {} } } },
+	}) do
+		for _, route in ipairs({ "switch", "delete" }) do
+			fw.it("keeps the page working after a " .. route .. " to a profile " .. case.Label, function()
+				local addon = Load()
+				local vars = addon.Framework:GetSavedVars()
+				local profiles = addon.Core.ProfileManager
+
+				addon.Config:EnsureWindow()
+
+				local place = ControlOn(addon, "TargetFocusAuras", addon.L["Arena"])
+				local numbers = ControlOn(addon, "TargetFocusAuras", addon.L["Show buff numbers"])
+
+				-- Named to sort first, which is where a delete lands.
+				profiles:CreateProfile("AOld", nil)
+				vars.Profiles.AOld.Modules.TargetFocusAuras = case.Stored
+
+				if route == "switch" then
+					profiles:SwitchProfile("AOld")
+				else
+					profiles:DeleteProfile(vars.ActiveProfile)
+				end
+
+				fw.eq(vars.ActiveProfile, "AOld")
+				Click(place)
+				Click(numbers)
+
+				local options = vars.Modules.TargetFocusAuras
+
+				fw.eq(options.Enabled.Arena, true, "the place switch reaches the live settings")
+				fw.eq(options.Buffs.EnableNumbers, false, "and so does the numbers one")
+			end)
+		end
+	end
+
+	fw.it("starts clean on a profile saved without a list", function()
+		local addon = Load()
+		local vars = addon.Framework:GetSavedVars()
+		local profiles = addon.Core.ProfileManager
+		local spells = addon.Modules.TargetFocusAuras.Spells
+
+		addon.Config:EnsureWindow()
+		profiles:CreateProfile("Old", nil)
+		vars.Profiles.Old.Modules.TargetFocusAuras.Spells = nil
+		vars.Profiles.Old.Modules.FrameAuras.Spells.Custom[CUSTOM] = true
+		spells:SetTracked(REJUVENATION, false)
+
+		profiles:SwitchProfile("Old")
+
+		fw.eq(spells:IsTracked(REJUVENATION), true, "nothing carries over from the last profile")
+		fw.eq(spells:IsTracked(CUSTOM), false, "or from Frame Auras")
+
+		Click(SpellToggle(addon, "TargetFocusAuras", REJUVENATION))
+		fw.eq(vars.Modules.TargetFocusAuras.Spells.Disabled[REJUVENATION], true, "the tab edits the new table")
 	end)
 end)

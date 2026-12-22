@@ -559,9 +559,10 @@ function M.build()
 		SetTestArenaFramesShown = function(_, shown)
 			env.testArenaFramesShown = shown
 		end,
-		-- This environment has no pet stand-in, so modules asking for it get "none exists"
-		-- rather than a missing method.
-		GetTestPetFrame = function() end,
+		-- No pet stand-in unless a test puts one up.
+		GetTestPetFrame = function()
+			return env.testPetFrame
+		end,
 		IsFriendlyCuf = function()
 			return false
 		end,

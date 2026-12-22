@@ -3,7 +3,7 @@ local _, addon = ...
 
 ---@class Db
 local dbDefaults = {
-	Version = 90,
+	Version = 91,
 	Profiles = {},
 	ActiveProfile = "Default",
 	AutoSwitch = {},
@@ -681,6 +681,9 @@ local dbDefaults = {
 				Raid = true,
 			},
 
+			-- Whether the buff and debuff rows go on the party and raid pet frames as well.
+			ShowPets = false,
+
 			-- Deltas against the curated buff list rather than a copy of it, so the saved variables
 			-- stay small and a later version's curated spells still reach an existing profile.
 			Spells = {
@@ -779,6 +782,7 @@ local dbDefaults = {
 		},
 		-- Stands in for Blizzard's aura rows on the target and focus frames.
 		---@class TargetFocusAurasModuleOptions
+		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean> }
 		TargetFocusAuras = {
 			-- All off to start with, because the module takes frames the game already draws on.
 			Enabled = {
@@ -787,6 +791,13 @@ local dbDefaults = {
 				BattleGrounds = false,
 				Dungeons = false,
 				Raid = false,
+			},
+			-- Deltas against the curated buff list, so a later version's spells still reach a profile.
+			Spells = {
+				-- [spellId] = true, curated entries the user switched off.
+				Disabled = {},
+				-- [spellId] = true, ids the user added by hand.
+				Custom = {},
 			},
 			-- Your own auras are the larger ones, as they are on the game's own frames.
 			Size = 21,

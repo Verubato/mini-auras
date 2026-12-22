@@ -379,6 +379,7 @@ mini:WaitForAddonLoad(OnAddonLoaded)
 ---@field Frames Frames
 ---@field Pixels Pixels
 ---@field TrackedBuffs TrackedBuffs
+---@field SpellList SpellListFactory
 ---@field EnemyDispels EnemyDispels
 ---@field SpellRanks SpellRanks
 ---@field Inspector Inspector
@@ -411,6 +412,7 @@ mini:WaitForAddonLoad(OnAddonLoaded)
 ---@field Module FrameAurasModule
 
 ---@class TargetFocusAuras
+---@field Spells TargetFocusAurasSpells
 ---@field Display TargetFocusAurasDisplay
 ---@field Module TargetFocusAurasModule
 
