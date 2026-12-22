@@ -6,6 +6,13 @@ local M = {}
 
 addon.Utils.WoWEx = M
 
+-- Every class a spell list has a page for, in the order the pages are listed.
+M.ClassOrder = {
+	"DEATHKNIGHT", "DEMONHUNTER", "DRUID", "EVOKER", "HUNTER",
+	"MAGE", "MONK", "PALADIN", "PRIEST", "ROGUE",
+	"SHAMAN", "WARLOCK", "WARRIOR",
+}
+
 -- Evoker, the highest class id on any client.
 local MAX_CLASS_ID = 13
 

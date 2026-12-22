@@ -218,7 +218,7 @@ fw.describe("Target & Focus page", function()
 end)
 
 fw.describe("Target & Focus page - the Spells tab", function()
-	-- An id no list ships, so its row can only sit in the Custom section.
+	-- An id no list ships.
 	local CUSTOM = 9999999
 	local OTHER_CUSTOM = 9999998
 
@@ -235,6 +235,31 @@ fw.describe("Target & Focus page - the Spells tab", function()
 		end
 
 		return nil
+	end
+
+	---Opens a section from the sidebar, by the name on its button.
+	---@param addon table
+	---@param key string
+	---@param text string
+	local function OpenSection(addon, key, text)
+		local page = addon.Config.TabController:GetContent(key)
+		local found
+
+		for _, frame in ipairs(WowMock.Frames) do
+			if frame:GetScript("OnClick") and Inside(frame, page) then
+				for index = 1, frame:GetNumRegions() do
+					local region = select(index, frame:GetRegions())
+
+					-- A rebuilt sidebar leaves the old buttons behind, so the last one is live.
+					if region.GetText and region:GetText() == text then
+						found = frame
+					end
+				end
+			end
+		end
+
+		assert(found, "the " .. text .. " section exists on " .. key)
+		found:GetScript("OnClick")(found)
 	end
 
 	---@param addon table
@@ -321,7 +346,7 @@ fw.describe("Target & Focus page - the Spells tab", function()
 		end)
 	end
 
-	---Whether the Custom section has a row for a spell. A rebuilt section stays behind, so the live
+	---Whether the open section has a row for a spell. A rebuilt section stays behind, so the live
 	---one is told by the picker sitting on it.
 	---@param addon table
 	---@param key string
@@ -387,6 +412,7 @@ fw.describe("Target & Focus page - the Spells tab", function()
 			addon.Config:EnsureWindow()
 			profiles:CreateProfile("Other", nil)
 			vars.Profiles.Other.Modules[key].Spells.Custom[OTHER_CUSTOM] = true
+			OpenSection(addon, key, addon.L["Custom"])
 			Pick(addon, key, CUSTOM)
 			ShowSpellsPage(addon, key)
 			assert(HasRow(addon, key, CUSTOM), "the picked spell has a row to begin with")
@@ -397,6 +423,100 @@ fw.describe("Target & Focus page - the Spells tab", function()
 			assert(not HasRow(addon, key, CUSTOM), "and the old one's is gone")
 		end)
 
+		fw.it("opens the " .. key .. " page on a section that has spells in it", function()
+			local addon = Load()
+
+			addon.Config:EnsureWindow()
+
+			assert(HasRow(addon, key, REJUVENATION), "the first classes have none, so it opens on Druid")
+		end)
+
+		fw.it("files a spell added on a class page of " .. key .. " under that class", function()
+			local addon = Load()
+			local custom = addon.Framework:GetSavedVars().Modules[key].Spells.Custom
+
+			addon.Config:EnsureWindow()
+			OpenSection(addon, key, "Mage")
+			Pick(addon, key, CUSTOM)
+
+			fw.eq(custom[CUSTOM], "MAGE")
+			assert(HasRow(addon, key, CUSTOM), "it is listed on the Mage page")
+
+			OpenSection(addon, key, addon.L["Custom"])
+			assert(not HasRow(addon, key, CUSTOM), "and not on Custom")
+
+			Pick(addon, key, CUSTOM)
+			fw.eq(custom[CUSTOM], true, "adding it again moves it to Custom")
+			assert(HasRow(addon, key, CUSTOM), "where it is now listed")
+
+			OpenSection(addon, key, "Mage")
+			assert(not HasRow(addon, key, CUSTOM), "and it has left the Mage page")
+		end)
+
+		fw.it("keeps an added " .. key .. " spell on its class page when it is switched off and on", function()
+			local addon = Load()
+			local custom = addon.Framework:GetSavedVars().Modules[key].Spells.Custom
+
+			addon.Config:EnsureWindow()
+			OpenSection(addon, key, "Mage")
+			Pick(addon, key, CUSTOM)
+
+			local toggle = SpellToggle(addon, key, CUSTOM)
+
+			Click(toggle)
+			assert(not addon.Modules[key].Spells:IsTracked(CUSTOM), "the first click switches it off")
+
+			-- Another spell rebuilds the page, which must bring the switched off row back.
+			Pick(addon, key, OTHER_CUSTOM)
+			assert(HasRow(addon, key, CUSTOM), "its row is still on the page")
+			Click(toggle)
+			fw.eq(custom[CUSTOM], "MAGE", "and the second puts it back under Mage")
+		end)
+
+		fw.it("puts a remove button on an added " .. key .. " spell and not on a curated one", function()
+			local addon = Load()
+			local helpers = addon.Config.PanelHelpers
+			local create = helpers.CreateRemoveButton
+			local custom = addon.Framework:GetSavedVars().Modules[key].Spells.Custom
+			local built = {}
+
+			addon.Config:EnsureWindow()
+			OpenSection(addon, key, "Druid")
+
+			helpers.CreateRemoveButton = function(self, parent, onClick)
+				built[#built + 1] = onClick
+
+				return create(self, parent, onClick)
+			end
+
+			Pick(addon, key, CUSTOM)
+			fw.eq(#built, 1, "only the added spell has one")
+			built[1]()
+
+			fw.is_nil(custom[CUSTOM], "the entry is gone")
+			assert(not HasRow(addon, key, CUSTOM), "and so is its row")
+			assert(HasRow(addon, key, REJUVENATION), "the curated spell stays")
+		end)
+
+		fw.it("moves a " .. key .. " spell the new profile files under another class", function()
+			local addon = Load()
+			local vars = addon.Framework:GetSavedVars()
+			local profiles = addon.Core.ProfileManager
+
+			addon.Config:EnsureWindow()
+			profiles:CreateProfile("Other", nil)
+			vars.Profiles.Other.Modules[key].Spells.Custom[CUSTOM] = "PRIEST"
+			OpenSection(addon, key, "Mage")
+			Pick(addon, key, CUSTOM)
+			ShowSpellsPage(addon, key)
+
+			profiles:SwitchProfile("Other")
+
+			assert(not HasRow(addon, key, CUSTOM), "it has left the Mage page")
+			OpenSection(addon, key, "Priest")
+			assert(HasRow(addon, key, CUSTOM), "and is on the Priest one")
+		end)
+
 		fw.it("leaves a hidden " .. key .. " page alone until it is opened", function()
 			local addon = Load()
 			local vars = addon.Framework:GetSavedVars()
@@ -405,6 +525,7 @@ fw.describe("Target & Focus page - the Spells tab", function()
 			addon.Config:EnsureWindow()
 			profiles:CreateProfile("Other", nil)
 			vars.Profiles.Other.Modules[key].Spells.Custom[OTHER_CUSTOM] = true
+			OpenSection(addon, key, addon.L["Custom"])
 			Pick(addon, key, CUSTOM)
 			addon.Config.Window:Hide()
 
@@ -423,6 +544,7 @@ fw.describe("Target & Focus page - the Spells tab", function()
 			local addon = Load()
 
 			addon.Config:EnsureWindow()
+			OpenSection(addon, key, addon.L["Custom"])
 			Pick(addon, key, CUSTOM)
 			ShowSpellsPage(addon, key)
 			addon.Core.ProfileManager:ResetCurrentProfileToDefaults()

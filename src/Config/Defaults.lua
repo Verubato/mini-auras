@@ -670,7 +670,7 @@ local dbDefaults = {
 		-- Every part switch here is off to start with, because the module takes frames the game
 		-- already draws on.
 		---@class FrameAurasModuleOptions
-		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean> } Opaque to CleanTable, which would otherwise strip every entry against the empty template. See Config/Migrator.
+		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean|string> } Opaque to CleanTable, which would otherwise strip every entry against the empty template. See Config/Migrator.
 		FrameAuras = {
 			-- Where any part of the module may run.
 			Enabled = {
@@ -687,9 +687,10 @@ local dbDefaults = {
 			-- Deltas against the curated buff list rather than a copy of it, so the saved variables
 			-- stay small and a later version's curated spells still reach an existing profile.
 			Spells = {
-				-- [spellId] = true, curated entries the user switched off.
+				-- [spellId] = true, listed spells the user switched off.
 				Disabled = {},
-				-- [spellId] = true, ids the user added by hand.
+				-- [spellId] = true or a class token, ids the user added by hand. A token files the id
+				-- on that class page, and true files it under Custom.
 				Custom = {},
 			},
 
@@ -785,7 +786,7 @@ local dbDefaults = {
 		},
 		-- Stands in for Blizzard's aura rows on the target and focus frames.
 		---@class TargetFocusAurasModuleOptions
-		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean> }
+		---@field Spells { Disabled: table<number, boolean>, Custom: table<number, boolean|string> }
 		TargetFocusAuras = {
 			-- All off to start with, because the module takes frames the game already draws on.
 			Enabled = {
@@ -797,9 +798,10 @@ local dbDefaults = {
 			},
 			-- Deltas against the curated buff list, so a later version's spells still reach a profile.
 			Spells = {
-				-- [spellId] = true, curated entries the user switched off.
+				-- [spellId] = true, listed spells the user switched off.
 				Disabled = {},
-				-- [spellId] = true, ids the user added by hand.
+				-- [spellId] = true or a class token, ids the user added by hand. A token files the id
+				-- on that class page, and true files it under Custom.
 				Custom = {},
 			},
 			-- Your own auras are the larger ones, as they are on the game's own frames.

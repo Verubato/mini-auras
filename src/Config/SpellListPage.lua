@@ -21,7 +21,7 @@ local SPELL_ROW_HEIGHT = 24
 local SPELL_ICON_SIZE = 18
 -- Characters of spell name a column fits beside the id.
 local MAX_SPELL_NAME_LENGTH = 24
--- What the add box costs above the first spell row of the custom section.
+-- What the add box costs above the first spell row.
 local ADD_BOX_HEIGHT = 26
 
 ---@class SpellListPage
@@ -39,7 +39,7 @@ local function SpellLabel(spellId)
 end
 
 ---@param key string
----@param customKey string The hand-added section, which has no class to be named after.
+---@param customKey string The section with no class to be named after.
 ---@return string title, number r, number g, number b
 local function GroupLook(key, customKey)
 	if key == customKey then
@@ -56,7 +56,7 @@ local function GroupLook(key, customKey)
 end
 
 ---The buff whitelist, read the way a player thinks about it: a class down the side, that class's
----spells as toggles beside it, and one section at the end for anything they added themselves.
+---spells as toggles beside it, and one section at the end for added spells that belong to no class.
 ---@param parent table
 ---@param anchor table The control the browser hangs below.
 ---@param spells SpellList The list the page edits.
@@ -95,8 +95,8 @@ function M:Build(parent, anchor, spells, settingsKey)
 	local sections, buttons = {}, {}
 	-- The label each row was built with, since the client learns spell names late.
 	local rows = {}
-	-- The hand-added ids the page was built with, since a profile switch brings others.
-	local builtCustomIds
+	-- The added spells the page was built with, since a profile switch brings others.
+	local builtAdded
 	local selectedKey
 	local Populate
 
@@ -108,7 +108,8 @@ function M:Build(parent, anchor, spells, settingsKey)
 		-- An id the shipped index has never heard of is still a spell worth tracking.
 		AcceptsTypedIds = true,
 		OnAccept = function(spellId)
-			spells:SetTracked(spellId, true)
+			-- Typing an added id again on another page moves it there.
+			spells:Add(spellId, selectedKey ~= spells.CustomGroupKey and selectedKey or nil)
 			config:Apply(settingsKey)
 			-- The sections are built from the lists, so a new id only turns up once they have been
 			-- rebuilt; re-reading the existing controls would never show it.
@@ -119,6 +120,15 @@ function M:Build(parent, anchor, spells, settingsKey)
 	---@param key string
 	local function Select(key)
 		selectedKey = key
+
+		-- The one add box follows the open section.
+		addLabel:SetParent(sections[key])
+		addBox:SetParent(sections[key])
+		addLabel:ClearAllPoints()
+		addBox:ClearAllPoints()
+		-- The extra inset is how far the box's field border draws outside its left edge.
+		addLabel:SetPoint("TOPLEFT", sections[key], "TOPLEFT", 6, 0)
+		addBox:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 6, -4)
 
 		for sectionKey, section in pairs(sections) do
 			section:SetShown(sectionKey == key)
@@ -140,21 +150,7 @@ function M:Build(parent, anchor, spells, settingsKey)
 	---@param group table
 	---@return number rowY How far down the section the rows reached, as a negative offset.
 	local function BuildRows(section, group)
-		local rowY = 0
-
-		if group.Custom then
-			-- The one add box follows the section it belongs to.
-			addLabel:SetParent(section)
-			addBox:SetParent(section)
-			addLabel:ClearAllPoints()
-			addBox:ClearAllPoints()
-			-- The box carries an extra inset because its field border draws that far outside its
-			-- own left edge, which puts the border in line with the icons rather than the box.
-			addLabel:SetPoint("TOPLEFT", section, "TOPLEFT", 6, 0)
-			addBox:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 6, -4)
-			rowY = -(SPELL_ROW_HEIGHT + ADD_BOX_HEIGHT)
-		end
-
+		local rowY = -(SPELL_ROW_HEIGHT + ADD_BOX_HEIGHT)
 		local column = 0
 
 		for _, spellId in ipairs(group.Ids) do
@@ -187,7 +183,7 @@ function M:Build(parent, anchor, spells, settingsKey)
 
 			-- Only the hand-added ones can be removed. A curated spell is switched off instead, so
 			-- its row stays where the player can switch it back on.
-			if group.Custom then
+			if not spells:IsCurated(spellId) then
 				local remove = helpers:CreateRemoveButton(section, function()
 					spells:Forget(spellId)
 					config:Apply(settingsKey)
@@ -214,22 +210,26 @@ function M:Build(parent, anchor, spells, settingsKey)
 		return rowY
 	end
 
-	---The hand-added ids as one string, so two sets can be compared.
-	---@param groups { Key: string, Ids: number[], Custom: boolean? }[]
+	---The added spells and the section each is in, as one string, so two sets can be compared.
+	---@param groups { Key: string, Ids: number[] }[]
 	---@return string
-	local function CustomIds(groups)
+	local function AddedSpells(groups)
+		local added = {}
+
 		for _, group in ipairs(groups) do
-			if group.Custom then
-				return table.concat(group.Ids, ",")
+			for _, spellId in ipairs(group.Ids) do
+				if not spells:IsCurated(spellId) then
+					added[#added + 1] = group.Key .. spellId
+				end
 			end
 		end
 
-		return ""
+		return table.concat(added, ",")
 	end
 
 	---@return boolean
 	local function IsStale()
-		if CustomIds(spells:SpellGroups()) ~= builtCustomIds then
+		if AddedSpells(spells:SpellGroups()) ~= builtAdded then
 			return true
 		end
 
@@ -263,7 +263,7 @@ function M:Build(parent, anchor, spells, settingsKey)
 		local groups = spells:SpellGroups()
 		local y = 0
 
-		builtCustomIds = CustomIds(groups)
+		builtAdded = AddedSpells(groups)
 
 		for _, group in ipairs(groups) do
 			local section = CreateFrame("Frame", nil, scrollContent)
@@ -311,9 +311,20 @@ function M:Build(parent, anchor, spells, settingsKey)
 		-- Keep the open section, since the player may still be reading it.
 		if selectedKey and sections[selectedKey] then
 			Select(selectedKey)
-		elseif groups[1] then
-			Select(groups[1].Key)
+
+			return
 		end
+
+		-- The page opens on a section with spells in it, since an empty one looks broken.
+		for _, group in ipairs(groups) do
+			if #group.Ids > 0 then
+				Select(group.Key)
+
+				return
+			end
+		end
+
+		Select(spells.CustomGroupKey)
 	end
 
 	Populate()

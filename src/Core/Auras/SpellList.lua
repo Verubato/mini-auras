@@ -7,8 +7,8 @@ local wowEx = addon.Utils.WoWEx
 -- An id nothing will ever have, for a tracked set that comes out empty.
 local NEVER_MATCHED_SPELL_ID = 2147483647
 local EMPTY = {}
--- The section holding whatever the player added by hand. Always shown, even when empty, because
--- it is where the add box lives.
+-- The section for hand-added spells that belong to no class. Shown even when empty, because a spell
+-- can be added there.
 local CUSTOM_GROUP_KEY = "CUSTOM"
 
 ---@class SpellListFactory
@@ -69,41 +69,47 @@ end
 function List:IsTracked(spellId)
 	local disabled, custom = Overrides(self)
 
-	if self:IsCurated(spellId) then
-		return not (disabled and disabled[spellId])
+	if disabled and disabled[spellId] then
+		return false
 	end
 
-	return (custom and custom[spellId]) == true
+	return self:IsCurated(spellId) or (custom and custom[spellId]) and true or false
 end
 
----Tracks or stops tracking one spell id. A curated id is switched off rather than removed, and an
----added one is forgotten outright, so the overrides never grow entries that say nothing.
+---Switches one listed spell on or off. An added spell keeps its entry while it is off, so its row
+---and its class are still there to switch back on.
 ---@param spellId number
 ---@param tracked boolean
 function List:SetTracked(spellId, tracked)
-	local disabled, custom = Overrides(self)
+	local disabled = Overrides(self)
 
-	if not disabled then
-		return
-	end
-
-	if self:IsCurated(spellId) then
+	if disabled then
 		disabled[spellId] = not tracked or nil
+	end
+end
 
-		return
+---Adds a spell and switches it on. Adding one again moves it to the class given.
+---@param spellId number
+---@param class string? The class page to file it on. Left out, it goes under Custom.
+function List:Add(spellId, class)
+	local _, custom = Overrides(self)
+
+	if custom and not self:IsCurated(spellId) then
+		custom[spellId] = class or true
 	end
 
-	custom[spellId] = tracked or nil
+	self:SetTracked(spellId, true)
 end
 
 ---Forgets a hand-added spell outright, which is what the list's remove button does. A curated one
 ---is only ever switched off, and the list is where it gets switched back on.
 ---@param spellId number
 function List:Forget(spellId)
-	local _, custom = Overrides(self)
+	local disabled, custom = Overrides(self)
 
 	if custom then
 		custom[spellId] = nil
+		disabled[spellId] = nil
 	end
 end
 
@@ -127,7 +133,7 @@ function List:TrackedList(out)
 	end
 
 	for spellId, tracked in pairs(custom) do
-		if tracked == true and not trackedBuffs.ById[spellId] then
+		if tracked and not disabled[spellId] and not trackedBuffs.ById[spellId] then
 			out[#out + 1] = spellId
 		end
 	end
@@ -137,23 +143,34 @@ function List:TrackedList(out)
 	return out
 end
 
----One section per class the addon ships spells for, then one for the ones the player added. A
+---One section per class the client has, then one for added spells that belong to no class. A
 ---switched off spell is still listed, since the list is how it gets switched back on.
----@return { Key: string, Ids: number[], Custom: boolean? }[]
+---@return { Key: string, Ids: number[] }[]
 function List:SpellGroups()
-	local out = {}
+	local classNames = LocalizedClassList() or EMPTY
+	local out, byKey = {}, {}
+
+	---@param key string
+	local function AddGroup(key)
+		byKey[key] = { Key = key, Ids = {} }
+		out[#out + 1] = byKey[key]
+	end
+
+	for _, class in ipairs(wowEx.ClassOrder) do
+		if classNames[class] then
+			AddGroup(class)
+		end
+	end
+
+	AddGroup(CUSTOM_GROUP_KEY)
 
 	for _, group in ipairs(trackedBuffs.Groups) do
-		local ids = {}
+		local section = byKey[group.Class]
 
-		for _, spellId in ipairs(group.Ids) do
+		for _, spellId in ipairs(section and group.Ids or EMPTY) do
 			if wowEx:SpellExists(spellId) then
-				ids[#ids + 1] = spellId
+				section.Ids[#section.Ids + 1] = spellId
 			end
-		end
-
-		if #ids > 0 then
-			out[#out + 1] = { Key = group.Class, Ids = ids }
 		end
 	end
 
@@ -161,14 +178,19 @@ function List:SpellGroups()
 	local added = {}
 
 	for spellId, tracked in pairs(custom or EMPTY) do
-		if tracked == true and not trackedBuffs.ById[spellId] then
+		if tracked and not trackedBuffs.ById[spellId] then
 			added[#added + 1] = spellId
 		end
 	end
 
 	table.sort(added)
 
-	out[#out + 1] = { Key = CUSTOM_GROUP_KEY, Ids = added, Custom = true }
+	for _, spellId in ipairs(added) do
+		-- A class the client lacks falls back to Custom, so the spell never vanishes.
+		local section = byKey[custom[spellId]] or byKey[CUSTOM_GROUP_KEY]
+
+		section.Ids[#section.Ids + 1] = spellId
+	end
 
 	return out
 end
@@ -188,4 +210,4 @@ end
 
 ---@class SpellList
 ---@field GetOptions fun(): table? The owning module's saved settings.
----@field CustomGroupKey string The SpellGroups key of the hand-added section.
+---@field CustomGroupKey string The SpellGroups key of the section for added spells with no class.

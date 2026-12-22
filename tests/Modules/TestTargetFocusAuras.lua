@@ -2176,7 +2176,7 @@ fw.describe("Target & Focus - a tracked buff list of its own", function()
 
 	it("leaves the Frame Auras list alone when its own changes", function()
 		spells:SetTracked(CURATED, false)
-		spells:SetTracked(CUSTOM, true)
+		spells:Add(CUSTOM)
 
 		fw.eq(spells:IsTracked(CURATED), false)
 		fw.eq(spells:IsTracked(CUSTOM), true)
@@ -2186,7 +2186,7 @@ fw.describe("Target & Focus - a tracked buff list of its own", function()
 
 	it("is left alone when the Frame Auras list changes", function()
 		frameSpells:SetTracked(CURATED, false)
-		frameSpells:SetTracked(CUSTOM, true)
+		frameSpells:Add(CUSTOM)
 
 		fw.eq(frameSpells:IsTracked(CURATED), false)
 		fw.eq(frameSpells:IsTracked(CUSTOM), true)
@@ -2196,7 +2196,7 @@ fw.describe("Target & Focus - a tracked buff list of its own", function()
 
 	it("draws the live row from its own list", function()
 		spells:SetTracked(CURATED, false)
-		spells:SetTracked(CUSTOM, true)
+		spells:Add(CUSTOM)
 
 		local map = LiveMap()
 
@@ -2206,7 +2206,7 @@ fw.describe("Target & Focus - a tracked buff list of its own", function()
 
 	it("ignores the Frame Auras list on the live row", function()
 		frameSpells:SetTracked(CURATED, false)
-		frameSpells:SetTracked(CUSTOM, true)
+		frameSpells:Add(CUSTOM)
 
 		local map = LiveMap()
 
@@ -2223,7 +2223,7 @@ fw.describe("Target & Focus - a tracked buff list of its own", function()
 	end)
 
 	it("reads the list a profile switch put in place", function()
-		spells:SetTracked(CUSTOM, true)
+		spells:Add(CUSTOM)
 		options.Spells = { Disabled = { [CURATED] = true }, Custom = {} }
 
 		fw.eq(spells:IsTracked(CURATED), false)

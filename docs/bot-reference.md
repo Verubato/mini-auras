@@ -859,11 +859,13 @@ PvP matches, so the marks hide there and come back when the restriction lifts.
   anchor and stay centred on a centre anchor.
 
 **Spells sub-tab.** The buff whitelist the Buffs tab's **Filtered** switch draws from; with that
-switch off, every buff reaches the corner. A sidebar of sections, one per class that has tracked
-heal-over-time or shield spells, then Custom. Each spell is a checkbox with its icon. Custom spells
-are added in the Custom section via the same "Add a spell" picker Important Auras uses, and removed
-with the cross button. Only differences from the curated list are saved, so an updated curated list
-still reaches existing profiles.
+switch off, every buff reaches the corner. A sidebar of sections, one per class the client has, then
+Custom. Each spell is a checkbox with its icon. Custom spells are added with the same "Add a spell"
+picker Important Auras uses, and removed with the cross button. The picker sits on every page, and
+the spell is listed on the page it was added from. Typing the id again on another page moves it. In
+5.48.0 and earlier the picker is on Custom only, a class with no curated spells has no page, and a
+custom spell that is switched off is removed. Only differences from the curated list are saved, so an
+updated curated list still reaches existing profiles.
 
 Since 5.26.0 a row is built on every compact frame the client has, shown or not, so it is already
 there when a frame appears. The crowd control group at the head of the debuff row is the one part
@@ -918,7 +920,7 @@ game's own icons are invisible but still take the mouse, so an empty spot under 
 tooltip for a buff the filters hide.
 
 Two sub-tabs: Settings and Spells. Every control below is on Settings. Spells holds the buff list
-that **Filtered** uses, laid out by class with a Custom section for spells you add. It is separate
+that **Filtered** uses, laid out by class, then Custom, with an "Add a spell" box on every page. It is separate
 from the list under Frame Auras, so a change to one never affects the other. Both start from the same
 curated buffs. A profile from before the two were split starts with a copy of its Frame Auras list,
 made once at the first login after updating.
@@ -1727,7 +1729,8 @@ until a reload or a settings change. Update the addon.
 
 **"The frame aura buff row is empty."** Both **Filtered** and **Mine** ship on, so the row starts as
 your own tracked heal-over-times and shields. Turn Filtered off for every buff the other switches
-allow, and add the spell in Frame Auras > Spells > Custom to keep the whitelist.
+allow, and add the spell in Frame Auras > Spells, on the class page or under Custom, to keep
+the whitelist.
 
 **"The missing buff mark never shows."** **Instances only** ships on, so the mark waits for an
 instance. On WoW Forever it also hides in combat, encounters, and PvP matches, because the client

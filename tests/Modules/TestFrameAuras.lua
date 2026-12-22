@@ -55,6 +55,10 @@ _G.CompactPartyFrameMember1 = memberFrame
 env.loadModule("src/Core/Display/Pixels.lua")
 env.loadModule("src/Core/Auras/TrackedBuffs.lua")
 env.loadModule("src/Core/Auras/SpellList.lua")
+
+_G.LocalizedClassList = function()
+	return { DRUID = "Druid", EVOKER = "Evoker", MAGE = "Mage", PRIEST = "Priest" }
+end
 env.loadModule("src/Core/Auras/ClassBuffs.lua")
 env.loadModule("src/Core/Auras/EnemyDispels.lua")
 env.loadModule("src/Modules/FrameAuras/Spells.lua")
@@ -275,7 +279,7 @@ fw.describe("Frame Auras - the tracked buff list", function()
 
 	fw.it("adds and forgets a hand-added spell", function()
 		ResetSpells()
-		spells:SetTracked(CUSTOM, true)
+		spells:Add(CUSTOM)
 
 		assert(spells:IsTracked(CUSTOM), "the added spell is tracked")
 		assert(options.Spells.Custom[CUSTOM], "and it is stored as a custom id")
@@ -288,7 +292,7 @@ fw.describe("Frame Auras - the tracked buff list", function()
 
 	fw.it("lists a hand-added spell in its own section", function()
 		ResetSpells()
-		spells:SetTracked(CUSTOM, true)
+		spells:Add(CUSTOM)
 
 		local custom
 
@@ -300,6 +304,70 @@ fw.describe("Frame Auras - the tracked buff list", function()
 
 		assert(custom, "there is always a custom section, even when empty")
 		assert(custom.Ids[1] == CUSTOM, "and the added id is in it")
+	end)
+
+	---@param key string
+	---@return table? group
+	local function GroupOf(key)
+		for _, group in ipairs(spells:SpellGroups()) do
+			if group.Key == key then
+				return group
+			end
+		end
+
+		return nil
+	end
+
+	fw.it("tracks a spell filed under a class and lists it there", function()
+		ResetSpells()
+		spells:Add(CUSTOM, "MAGE")
+
+		fw.eq(options.Spells.Custom[CUSTOM], "MAGE", "the class token is the value")
+		assert(spells:IsTracked(CUSTOM), "it counts as tracked")
+		assert(spells:BuildSpellMap()[CUSTOM], "and it reaches the filter")
+		fw.eq(GroupOf("MAGE").Ids[1], CUSTOM)
+		fw.eq(#GroupOf(spells.CustomGroupKey).Ids, 0, "and it is not under Custom too")
+	end)
+
+	fw.it("keeps an added spell listed under its class while it is switched off", function()
+		ResetSpells()
+		spells:Add(CUSTOM, "MAGE")
+		spells:SetTracked(CUSTOM, false)
+
+		assert(not spells:IsTracked(CUSTOM), "it is off")
+		assert(not spells:BuildSpellMap()[CUSTOM], "and out of the filter")
+		fw.eq(GroupOf("MAGE").Ids[1], CUSTOM, "but its row stays")
+
+		spells:Add(CUSTOM, "PRIEST")
+		assert(spells:IsTracked(CUSTOM), "adding it again switches it on")
+
+		spells:SetTracked(CUSTOM, false)
+		spells:Forget(CUSTOM)
+		fw.is_nil(options.Spells.Disabled[CUSTOM], "and forgetting it leaves nothing behind")
+	end)
+
+	fw.it("lists a spell filed under an unknown class in Custom", function()
+		ResetSpells()
+		options.Spells.Custom[CUSTOM] = "NOTACLASS"
+
+		fw.eq(GroupOf(spells.CustomGroupKey).Ids[1], CUSTOM, "it never vanishes")
+	end)
+
+	fw.it("leaves out a class the client does not have", function()
+		ResetSpells()
+
+		local realList = _G.LocalizedClassList
+
+		_G.LocalizedClassList = function()
+			return { DRUID = "Druid" }
+		end
+
+		local evoker, druid = GroupOf("EVOKER"), GroupOf("DRUID")
+
+		_G.LocalizedClassList = realList
+
+		fw.is_nil(evoker, "this client has no evoker")
+		assert(druid, "a class it has still has its section")
 	end)
 
 	fw.it("leaves out a curated spell the client lacks", function()
@@ -330,7 +398,7 @@ fw.describe("Frame Auras - the tracked buff list", function()
 		assert(hasRejuvenation, "another druid spell it does have is still listed")
 	end)
 
-	fw.it("leaves out a class none of whose spells exist", function()
+	fw.it("keeps a class none of whose spells exist, so it can still take an added spell", function()
 		ResetSpells()
 
 		local evokerIds = {}
@@ -350,10 +418,16 @@ fw.describe("Frame Auras - the tracked buff list", function()
 
 		_G.C_Spell.DoesSpellExist = nil
 
+		local evoker
+
 		for _, group in ipairs(groups) do
-			assert(group.Key ~= "EVOKER", "no evoker spell exists on this client")
+			if group.Key == "EVOKER" then
+				evoker = group
+			end
 		end
 
+		assert(evoker, "the client has the class, so it has a section")
+		fw.eq(#evoker.Ids, 0, "with nothing in it yet")
 		assert(groups[#groups].Key == spells.CustomGroupKey, "the custom section is still last")
 	end)
 
@@ -420,7 +494,7 @@ end
 fw.describe("Frame Auras - the ranks of a tracked buff", function()
 	fw.it("lets every rank of a tracked spell through on the 1.x client", function()
 		ResetSpells()
-		spells:SetTracked(FORTITUDE_RANK_1, true)
+		spells:Add(FORTITUDE_RANK_1)
 
 		local map, plain = SpellMapsOn(RANKED_BUILD)
 
@@ -433,7 +507,7 @@ fw.describe("Frame Auras - the ranks of a tracked buff", function()
 
 	fw.it("matches only the id itself on retail", function()
 		ResetSpells()
-		spells:SetTracked(FORTITUDE_RANK_1, true)
+		spells:Add(FORTITUDE_RANK_1)
 
 		local map, plain = SpellMapsOn(RETAIL_BUILD)
 

@@ -22,13 +22,6 @@ local spellPicker = addon.Config.SpellPicker
 local auraCategoryIds = addon.Core.AuraCategoryIds
 local moduleName = addon.Utils.ModuleName
 local wowEx = addon.Utils.WoWEx
--- Sidebar sections. Derived from AuraCategoryIds and the user's own additions and nothing else,
--- so this list stands on its own rather than leaning on another module's data for its structure.
-local CLASS_ORDER = {
-	"DEATHKNIGHT", "DEMONHUNTER", "DRUID", "EVOKER", "HUNTER",
-	"MAGE", "MONK", "PALADIN", "PRIEST", "ROGUE",
-	"SHAMAN", "WARLOCK", "WARRIOR",
-}
 -- Spells with no owning class (PvP gem effects and the like), and ids the data has never seen.
 local GENERAL_GROUP_KEY = "GENERAL"
 -- Characters of spell name that fit in a column beside the id; longer names are trimmed.
@@ -406,7 +399,7 @@ local function SpellGroups()
 		groups[#groups + 1] = { Key = key, Title = title, SpellIds = spellIds }
 	end
 
-	for _, classToken in ipairs(CLASS_ORDER) do
+	for _, classToken in ipairs(wowEx.ClassOrder) do
 		-- Every class the client has, so each has a page to add a spell to.
 		AddGroup(classToken, classNames[classToken] or classToken, classNames[classToken] ~= nil)
 	end
