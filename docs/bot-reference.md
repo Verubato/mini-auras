@@ -912,8 +912,10 @@ type, such as Weakened Soul, in red. There is no switch for the ring, and buffs 
 On an enemy the debuffs come first, nearest the frame, and the buffs after them. On a friendly unit
 the buffs come first. This is the order Blizzard's own frames use, and it follows the unit as you
 switch target or a duel starts. A small gap separates the two rows. When the first row is empty the
-second moves up to take its place, with no gap. While the purge glow is on and you know a dispel, an
-enemy's buffs sit further apart, so two glowing icons do not run together.
+second moves up to take its place, with no gap. While the purge glow is on and you know a dispel,
+the enemy buffs you can take off come first among yours and first among other people's, with a wider
+gap after each so two glowing icons do not run together. In 5.49.0 every enemy buff had the wider
+gap and the glowing ones were not sorted first.
 
 In each row the auras cast by you, your pet, or your vehicle come first at **My aura size**, and
 everyone else's follow at **Other aura size**. When the unit is you, all of its buffs use **My aura
@@ -944,9 +946,14 @@ made once at the first login after updating.
   before there were two is kept as My aura size.
 - **Max icons** 1-32 (default 12) - one setting for both rows, but each row has its own count, and your
   auras and other people's are counted separately in it. At 12, the buffs can hold 12 of yours and 12
-  of theirs, and so can the debuffs.
+  of theirs, and so can the debuffs. While the purge glow can show, the enemy buffs you can take off
+  are counted separately too.
 - **Icons per row** 1-12 (default 6) - a line is as wide as that many of the larger icons it can
-  show, so it can hold more of the smaller ones. The Test mode preview always wraps at this number.
+  show, so it can hold more of the smaller ones, and fewer glowing buffs. The Test mode
+  preview always wraps at this number.
+  While target of target shows, a line beside it is shorter, whatever this is set to. The target
+  frame and the larger focus frame hold at most 5 icons at size 18 and 4 at 19 to 23. The normal,
+  smaller focus frame holds 4 at size 18 and 3 at 19 to 23. Up to 5.49.0 each held one fewer at 18.
 - **Font Scale** 0.5-2.0 (default 1.0).
 - **Filtered** (off) - on a friendly unit, show only the buffs ticked on the Spells sub-tab.
   An enemy shows all of its buffs.

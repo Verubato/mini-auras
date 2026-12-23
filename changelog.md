@@ -4,6 +4,8 @@
 
 - Added a Milliseconds option to portraits, which shows decimals on the countdown. It is off by default.
 - Added a "Target of target" option to portraits, which shows icons on the target of target frame. It is off by default.
+- Fixed the wide gaps between enemy buffs on Target & Focus. Only the buffs you can purge keep the wider gap, and they now come first.
+- Target & Focus now fits one more icon of size 18 on a row beside target of target, so the target frame holds 5 instead of 4.
 - Fixed the purge glow on Target & Focus reaching too far past larger icons. It now matches the size Blizzard draws it. Thanks to Avizura.
 - Fixed the Healer in CC icons sitting to the bottom right of the text when your group has more than one other healer.
 

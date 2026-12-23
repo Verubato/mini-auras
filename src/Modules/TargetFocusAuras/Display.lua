@@ -25,13 +25,16 @@ local OTHER_DEBUFF_GROUP = "TargetOtherDebuffs"
 -- Only one side is open at a time, which keeps a buff from drawing twice.
 local FRIEND_BUFF_GROUP = "TargetFriendBuffs"
 local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
+-- The buffs the player can purge get groups of their own, because only they need room for a glow.
+local ENEMY_PURGE_GROUP = "TargetEnemyPurges"
 local ENEMY_BUFF_GROUP = "TargetEnemyBuffs"
+local ENEMY_OTHER_PURGE_GROUP = "TargetEnemyOtherPurges"
 local ENEMY_OTHER_BUFF_GROUP = "TargetEnemyOtherBuffs"
 -- Filled whenever its row draws anything, so an empty row leaves no gap.
 local DEBUFF_SPACER_GROUP = "TargetDebuffSpacer"
 local BUFF_SPACER_GROUP = "TargetBuffSpacer"
-local ENEMY_BUFF_GROUPS = { ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
-local OTHER_GROUPS = { OTHER_DEBUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }
+local PURGE_GROUPS = { ENEMY_PURGE_GROUP, ENEMY_OTHER_PURGE_GROUP }
+local OTHER_GROUPS = { OTHER_DEBUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_OTHER_PURGE_GROUP, ENEMY_OTHER_BUFF_GROUP }
 -- Opposites, so an aura lands in one of a pair as long as the engine can tell who cast it.
 local MY_DEBUFF_FILTER = "HARMFUL|PLAYER"
 local OTHER_DEBUFF_FILTER = "HARMFUL|!PLAYER"
@@ -44,8 +47,9 @@ local ALL_DEBUFF_FILTER = "HARMFUL"
 local SHORT_BUFF_SECONDS = 2 * 60
 -- The gap the client leaves between its own icons.
 local ICON_SPACING = 3
--- How far the purge highlight's bright edge reaches past an icon, as a share of the icon's size.
-local PURGE_GLOW_REACH = 0.12
+-- The room each side of an icon gets for its purge highlight, as a share of the icon's size.
+-- It covers the bright edge but not the faint outer halo.
+local PURGE_GLOW_REACH = 0.07
 local ROW_GAP = 6
 -- The client never makes a container shorter than this, so the next row overlaps by as much.
 local EMPTY_ROW_HEIGHT = 1
@@ -78,6 +82,8 @@ local DEFAULT_FONT_SCALE = 1.0
 local DEFAULT_PER_ROW = 6
 local DEFAULT_MAX_ICONS = 12
 local DEFAULT_TOT_ROW_WIDTH = 101
+-- One pixel fits a fifth 18 pixel icon, and the half absorbs rounding.
+local TOT_ROW_SLACK = 1.5
 -- A 21 pixel icon leaves a count of eight points at the shared ratio.
 local STACK_COEFFICIENT = 0.4
 -- Everything that moves or resizes a frame. Edit Mode keeps the client's own calls under the Base names.
@@ -309,14 +315,36 @@ local function IconSizes(options)
 	return options.Size or DEFAULT_SIZE, options.OtherSize or DEFAULT_OTHER_SIZE
 end
 
----The gap between an enemy's buffs. Two lit neighbours would fill the usual one with their glow.
 ---@param options TargetFocusAurasModuleOptions
----@return number? spacing Nil while nothing can light up, which leaves the usual gap.
-local function EnemyBuffSpacing(options)
-	if options.PurgeGlow ~= true or next(enemyDispels:Get()) == nil then
+---@return table<string, boolean>? types The dispel types that light a buff up, or nil when none can.
+local function PurgeTypes(options)
+	local types = enemyDispels:Get()
+
+	if options.PurgeGlow ~= true or next(types) == nil then
 		return nil
 	end
 
+	return types
+end
+
+---Splits an enemy's buff filters into the buffs that light up and the rest.
+---@param filters table?
+---@param types table<string, boolean>
+---@return table lit, table plain
+local function SplitByPurge(filters, types)
+	local lit, plain = { includeDispelTypes = types }, { excludeDispelTypes = types }
+
+	for key, value in pairs(filters or {}) do
+		lit[key], plain[key] = value, value
+	end
+
+	return lit, plain
+end
+
+---The gap after a buff that lights up. Two lit neighbours would fill the usual one with their glow.
+---@param options TargetFocusAurasModuleOptions
+---@return number
+local function PurgeSpacing(options)
 	local reach = math.max(IconSizes(options)) * PURGE_GLOW_REACH
 
 	return ICON_SPACING + math.floor(2 * reach + 0.5)
@@ -336,10 +364,10 @@ local function LineWidth(frame)
 	local width = frame.TOT_AURA_ROW_WIDTH
 
 	if mini:IsSecret(width) or not width then
-		return DEFAULT_TOT_ROW_WIDTH
+		width = DEFAULT_TOT_ROW_WIDTH
 	end
 
-	return width
+	return width + TOT_ROW_SLACK
 end
 
 ---Icons per line in the preview, which wraps by count alone.
@@ -904,7 +932,7 @@ local function Build(host)
 	local perRow = options.PerRow or DEFAULT_PER_ROW
 	local maxIcons = options.MaxIcons or DEFAULT_MAX_ICONS
 	local purgeGlow = options.PurgeGlow == true
-	local enemySpacing = EnemyBuffSpacing(options)
+	local purgeSpacing = PurgeSpacing(options)
 	local buffFilters, debuffFilters = Candidates(host)
 
 	host.MyDebuffFilter = MY_DEBUFF_FILTER
@@ -958,21 +986,37 @@ local function Build(host)
 			SizeScale = otherScale,
 		},
 		{
-			Key = ENEMY_BUFF_GROUP,
+			Key = ENEMY_PURGE_GROUP,
 			FilterString = MY_BUFF_FILTER,
 			MaxIcons = maxIcons,
 			CandidateFilters = buffFilters,
 			Glow = purgeGlow,
-			Spacing = enemySpacing,
+			Spacing = purgeSpacing,
+		},
+		{
+			Key = ENEMY_BUFF_GROUP,
+			FilterString = MY_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = false,
+		},
+		{
+			Key = ENEMY_OTHER_PURGE_GROUP,
+			FilterString = OTHER_BUFF_FILTER,
+			MaxIcons = maxIcons,
+			CandidateFilters = buffFilters,
+			Glow = purgeGlow,
+			SizeScale = otherScale,
+			Spacing = purgeSpacing,
+			SharesLine = true,
 		},
 		{
 			Key = ENEMY_OTHER_BUFF_GROUP,
 			FilterString = OTHER_BUFF_FILTER,
 			MaxIcons = maxIcons,
 			CandidateFilters = buffFilters,
-			Glow = purgeGlow,
+			Glow = false,
 			SizeScale = otherScale,
-			Spacing = enemySpacing,
 		},
 		{
 			Key = BUFF_SPACER_GROUP,
@@ -1062,10 +1106,17 @@ local function Refilter(host, urgent)
 	local myDebuffFilter = allDebuffs and ALL_DEBUFF_FILTER or MY_DEBUFF_FILTER
 	local otherBuffs = (allBuffs or onlyMyBuffs) and 0 or maxIcons
 	local otherDebuffs = (allDebuffs or onlyMyDebuffs) and 0 or maxIcons
+	local purgeTypes = not friendly and options and PurgeTypes(options) or nil
+	local litFilters, plainFilters = buffFilters, buffFilters
+
+	if purgeTypes then
+		litFilters, plainFilters = SplitByPurge(buffFilters, purgeTypes)
+	end
 
 	if host.MyBuffFilter ~= myBuffFilter then
 		host.MyBuffFilter = myBuffFilter
 		host.Buffs:SetFilterString(FRIEND_BUFF_GROUP, myBuffFilter)
+		host.Buffs:SetFilterString(ENEMY_PURGE_GROUP, myBuffFilter)
 		host.Buffs:SetFilterString(ENEMY_BUFF_GROUP, myBuffFilter)
 	end
 
@@ -1076,6 +1127,8 @@ local function Refilter(host, urgent)
 
 	host.Buffs:SetMaxIcons(FRIEND_BUFF_GROUP, friendly and maxIcons or 0, urgent)
 	host.Buffs:SetMaxIcons(FRIEND_OTHER_BUFF_GROUP, friendly and otherBuffs or 0, urgent)
+	host.Buffs:SetMaxIcons(ENEMY_PURGE_GROUP, purgeTypes and maxIcons or 0, urgent)
+	host.Buffs:SetMaxIcons(ENEMY_OTHER_PURGE_GROUP, purgeTypes and otherBuffs or 0, urgent)
 	host.Buffs:SetMaxIcons(ENEMY_BUFF_GROUP, friendly and 0 or maxIcons, urgent)
 	host.Buffs:SetMaxIcons(ENEMY_OTHER_BUFF_GROUP, friendly and 0 or otherBuffs, urgent)
 	host.Debuffs:SetMaxIcons(DEBUFF_GROUP, maxIcons, urgent)
@@ -1083,8 +1136,10 @@ local function Refilter(host, urgent)
 
 	host.Buffs:SetCandidateFilters(FRIEND_BUFF_GROUP, buffFilters)
 	host.Buffs:SetCandidateFilters(FRIEND_OTHER_BUFF_GROUP, buffFilters)
-	host.Buffs:SetCandidateFilters(ENEMY_BUFF_GROUP, buffFilters)
-	host.Buffs:SetCandidateFilters(ENEMY_OTHER_BUFF_GROUP, buffFilters)
+	host.Buffs:SetCandidateFilters(ENEMY_PURGE_GROUP, litFilters)
+	host.Buffs:SetCandidateFilters(ENEMY_OTHER_PURGE_GROUP, litFilters)
+	host.Buffs:SetCandidateFilters(ENEMY_BUFF_GROUP, plainFilters)
+	host.Buffs:SetCandidateFilters(ENEMY_OTHER_BUFF_GROUP, plainFilters)
 	host.Buffs:SetCandidateFilters(BUFF_SPACER_GROUP, buffFilters)
 	host.Debuffs:SetCandidateFilters(DEBUFF_GROUP, debuffFilters)
 	host.Debuffs:SetCandidateFilters(OTHER_DEBUFF_GROUP, debuffFilters)
@@ -1173,11 +1228,10 @@ local function FillTestRow(container, options, perRow, forBuffs)
 		Repeat = true,
 	})
 
-	-- Second in the row, so the preview does not suggest that purgeable buffs come first.
 	if forBuffs and options.PurgeGlow == true then
 		purgePreviewSpells[1] = testSpells.FrameAuras.Purgeable
 
-		testSpells:FillContainer(container, purgePreviewSpells, math.min(2, maxIcons), {
+		testSpells:FillContainer(container, purgePreviewSpells, 1, {
 			ReverseCooldown = true,
 			HideNumbers = hideNumbers,
 			Glow = true,
@@ -1386,9 +1440,9 @@ local function Apply(host)
 		display:SetShown(active and not testModeActive)
 	end
 
-	host.Buffs:SetGroupGlow(ENEMY_BUFF_GROUP, options.PurgeGlow == true)
-	host.Buffs:SetGroupGlow(ENEMY_OTHER_BUFF_GROUP, options.PurgeGlow == true)
-	host.Buffs:SetGroupSpacing(ENEMY_BUFF_GROUPS, EnemyBuffSpacing(options))
+	host.Buffs:SetGroupGlow(ENEMY_PURGE_GROUP, options.PurgeGlow == true)
+	host.Buffs:SetGroupGlow(ENEMY_OTHER_PURGE_GROUP, options.PurgeGlow == true)
+	host.Buffs:SetGroupSpacing(PURGE_GROUPS, PurgeSpacing(options))
 	AnchorRows(host)
 	Refilter(host)
 	HookLayout(host)
@@ -1431,7 +1485,7 @@ local function RefreshDispelTypes()
 	for _, host in ipairs(hosts) do
 		if host.Buffs then
 			host.Buffs:ApplyConfig(size, ICON_SPACING, BuildStyle(true))
-			host.Buffs:SetGroupSpacing(ENEMY_BUFF_GROUPS, EnemyBuffSpacing(options))
+			Refilter(host, true)
 		end
 	end
 end

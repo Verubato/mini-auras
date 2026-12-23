@@ -445,6 +445,8 @@ local STEALABLE_ART = "Interface\\TargetingFrame\\UI-TargetingFrame-Stealable"
 ---The buff groups the target and focus rows draw through, one for each side the unit can be on.
 local FRIEND_BUFF_GROUP = "TargetFriendBuffs"
 local ENEMY_BUFF_GROUP = "TargetEnemyBuffs"
+local ENEMY_PURGE_GROUP = "TargetEnemyPurges"
+local ENEMY_OTHER_PURGE_GROUP = "TargetEnemyOtherPurges"
 local TARGET_DEBUFF_GROUP = "TargetDebuffs"
 -- The other half of each pair, which draws what somebody else cast.
 local FRIEND_OTHER_BUFF_GROUP = "TargetFriendOtherBuffs"
@@ -623,7 +625,7 @@ end
 ---The dispel types the enemy glow was last registered for.
 ---@return table<string, boolean>
 local function GlowTypes()
-	local args = assert(BuffButton(ENEMY_BUFF_GROUP)._lastArgs.AddDispelTypeTexture, "the glow registers")
+	local args = assert(BuffButton(ENEMY_PURGE_GROUP)._lastArgs.AddDispelTypeTexture, "the glow registers")
 	local types = {}
 
 	assert(args[2].style == Enum.CustomAuraButtonDispelTypeTextureStyle.CustomAsset,
@@ -676,6 +678,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 
 		for _, key in ipairs({
 			FRIEND_BUFF_GROUP, FRIEND_OTHER_BUFF_GROUP, ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP,
+			ENEMY_PURGE_GROUP, ENEMY_OTHER_PURGE_GROUP,
 		}) do
 			local group = container._groups[key]
 
@@ -787,7 +790,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 
 	it("lights only the types the player knows a spell for", function()
 		fw.eq(GlowTypes(), "Magic")
-		assert(GlowOn(BuffContainer(targetFrame), ENEMY_BUFF_GROUP):IsShown(), "on a shown overlay")
+		assert(GlowOn(BuffContainer(targetFrame), ENEMY_PURGE_GROUP):IsShown(), "on a shown overlay")
 	end)
 
 	---Checks the highlight on both halves of an enemy's buffs.
@@ -796,7 +799,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 	---@param b number
 	---@param desaturated boolean
 	local function CheckHighlight(r, g, b, desaturated)
-		for _, key in ipairs({ ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }) do
+		for _, key in ipairs({ ENEMY_PURGE_GROUP, ENEMY_OTHER_PURGE_GROUP }) do
 			local button = BuffButton(key)
 			local glow = GlowOn(BuffContainer(targetFrame), key)
 			local texture = glow.Texture
@@ -907,7 +910,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 	end)
 
 	it("registers again only when the set of types changes", function()
-		local button = BuffButton(ENEMY_BUFF_GROUP)
+		local button = BuffButton(ENEMY_PURGE_GROUP)
 		local before = button._calls.AddDispelTypeTexture
 
 		Fire("SPELLS_CHANGED")
@@ -927,7 +930,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 		options.PurgeGlow = true
 		module:Refresh()
 
-		assert(GlowOn(BuffContainer(targetFrame), ENEMY_BUFF_GROUP):IsShown(), "lit again")
+		assert(GlowOn(BuffContainer(targetFrame), ENEMY_PURGE_GROUP):IsShown(), "lit again")
 		fw.eq(GlowTypes(), "Magic")
 	end)
 
@@ -938,9 +941,30 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 
 		local friend, enemy = Budgets()
 
-		assert(not GlowOn(BuffContainer(targetFrame), ENEMY_BUFF_GROUP):IsShown(), "nothing is lit")
+		assert(not GlowOn(BuffContainer(targetFrame), ENEMY_PURGE_GROUP):IsShown(), "nothing is lit")
 		fw.eq(friend, 0, "the friendly group stays closed")
 		fw.eq(enemy, options.MaxIcons, "and the enemy group keeps the row")
+	end)
+
+	it("sorts every enemy buff into exactly one of the lit and the plain groups", function()
+		env.enemies.target = true
+		options.ShortBuffsOnly = true
+		module:Refresh()
+		options.ShortBuffsOnly = false
+
+		local groups = BuffContainer(targetFrame)._groups
+
+		for lit, plain in pairs({
+			[ENEMY_PURGE_GROUP] = ENEMY_BUFF_GROUP,
+			[ENEMY_OTHER_PURGE_GROUP] = ENEMY_OTHER_BUFF_GROUP,
+		}) do
+			local wanted, left = groups[lit].candidateFilters, groups[plain].candidateFilters
+
+			assert(wanted.includeDispelTypes.Magic, "a magic buff lights up")
+			assert(wanted.includeDispelTypes == left.excludeDispelTypes, "and the plain group leaves out the same")
+			assert(wanted.maxDuration and left.maxDuration, "both keep the player's other filters")
+			fw.eq(groups[lit].filterString, groups[plain].filterString, "on the same caster")
+		end
 	end)
 
 	it("filters both buff groups alike", function()
@@ -1938,9 +1962,9 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 
 		local narrowBuffs, narrowDebuffs = LineCaps()
 
-		fw.eq(narrowBuffs, 101, "the width the client keeps clear")
-		fw.eq(narrowDebuffs, 101)
-		assert(wide > 101, "which is narrower than the player's own lines")
+		fw.eq(narrowBuffs, 102.5, "the width the client keeps clear, and a little over")
+		fw.eq(narrowDebuffs, 102.5)
+		assert(wide > 102.5, "which is narrower than the player's own lines")
 		assert(buffs._calls.Show > shows, "and bounced without waiting for combat to end")
 
 		targetFrame.totShown = false
@@ -2015,7 +2039,7 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		assert(ok, err)
 	end)
 
-	it("spreads an enemy's buffs so two lit neighbours keep a gap, and only theirs", function()
+	it("spreads only the buffs that light up, and keeps the player's count on a line", function()
 		local real = { PurgeGlow = options.PurgeGlow, PerRow = options.PerRow, Size = options.Size, OtherSize = options.OtherSize }
 		local spellBook, knows = _G.C_SpellBook, true
 		local buffs = BuffContainer(targetFrame)
@@ -2037,20 +2061,25 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 				end,
 			}
 			module:Refresh()
-			fw.eq(Gap(ENEMY_BUFF_GROUP), 8)
-			fw.eq(Gap(ENEMY_OTHER_BUFF_GROUP), 8)
+			fw.eq(Gap(ENEMY_PURGE_GROUP), 6)
+			fw.eq(Gap(ENEMY_OTHER_PURGE_GROUP), 6)
+			fw.eq(Gap(ENEMY_BUFF_GROUP), 3, "a buff that stays dark")
+			fw.eq(Gap(ENEMY_OTHER_BUFF_GROUP), 3)
 			fw.eq(Gap(FRIEND_BUFF_GROUP), 3, "a friend's buffs never light up")
 
 			local friendCap = buffs._flowMaxLineSize
 
 			env.enemies.target = true
 			module:Refresh()
-			fw.eq(buffs._flowMaxLineSize, friendCap + 6 * 5, "a line still holds the player's count")
-			env.enemies.target = nil
+			fw.eq(buffs._groups[ENEMY_OTHER_PURGE_GROUP].maxFrameCount, options.MaxIcons)
+			-- Seven of the 17px icons already fit the line, and an eighth would start fitting at 157.
+			fw.eq(buffs._flowMaxLineSize, 156, "room for the wider gaps but not another icon")
 
 			options.PurgeGlow = false
 			module:Refresh()
-			fw.eq(Gap(ENEMY_BUFF_GROUP), 3, "the glow is off")
+			fw.eq(buffs._groups[ENEMY_PURGE_GROUP].maxFrameCount, 0, "the glow is off")
+			fw.eq(buffs._groups[ENEMY_OTHER_PURGE_GROUP].maxFrameCount, 0)
+			fw.eq(buffs._flowMaxLineSize, friendCap)
 
 			options.PurgeGlow = true
 			module:Refresh()
@@ -2061,7 +2090,8 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 			knows = false
 			Fire("SPELLS_CHANGED")
 			acm.tickAll(400)
-			fw.eq(Gap(ENEMY_BUFF_GROUP), 3, "no dispel is known")
+			fw.eq(buffs._groups[ENEMY_OTHER_PURGE_GROUP].maxFrameCount, 0, "no dispel is known")
+			fw.is_nil(buffs._groups[ENEMY_OTHER_BUFF_GROUP].candidateFilters, "so the plain group takes them all")
 			assert(buffs._calls.Show > shows, "and the icons move without waiting for an aura")
 		end)
 
@@ -2078,9 +2108,12 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 	it("packs a line beside target of target by width, as the client does", function()
 		targetFrame.totShown = true
 
-		fw.eq(Lines(21, 17, 0, 10), "5,5", "five small icons fit 101 pixels")
+		fw.eq(Lines(21, 17, 0, 10), "5,5", "five small icons fit beside it")
+		fw.eq(Lines(18, 18, 5, 0), "5", "and five at 18")
+		fw.eq(Lines(21, 18, 0, 5), "5", "whichever size setting they come from")
+		fw.eq(Lines(19, 19, 5, 0), "4,1", "but not at 19")
 		fw.eq(Lines(21, 17, 5, 0), "4,1", "and four large ones")
-		fw.eq(Lines(21, 17, 2, 4), "4,2", "two large and three small are four pixels over")
+		fw.eq(Lines(21, 17, 2, 4), "4,2", "two large and three small are too wide")
 		fw.eq(Lines(21, 30, 0, 4), "3,1", "a larger size for the rest wraps sooner")
 	end)
 
@@ -2114,7 +2147,7 @@ fw.describe("Target & Focus - the target rows beside target of target", function
 		targetFrame.totShown = true
 		targetFrame:UpdateAuraContainerAnchors()
 
-		fw.eq((LineCaps()), 10)
+		fw.eq((LineCaps()), 11.5)
 		fw.eq(Lines(21, 17, 2, 0), "1,1")
 	end)
 
@@ -2806,7 +2839,7 @@ fw.describe("Target & Focus - the target preview rows", function()
 		return nil
 	end
 
-	fw.it("lights one buff that does not lead the row, inside the budget", function()
+	fw.it("lights the buff that leads the row, inside the budget", function()
 		options.MaxIcons = 9
 		options.PerRow = 9
 		options.PurgeGlow = true
@@ -2823,7 +2856,7 @@ fw.describe("Target & Focus - the target preview rows", function()
 			end
 		end
 
-		fw.eq(lit and lit.StartSlot, 2, "one icon in, so nothing suggests an order")
+		fw.eq(lit and lit.StartSlot, 1, "a purgeable buff comes first in play too")
 
 		assert(buffs:GetUsedSlotCount() == 9,
 			"the row ends on the icon the slider promised, got " .. buffs:GetUsedSlotCount())
@@ -3254,7 +3287,7 @@ fw.describe("Target & Focus - the ring on the debuffs", function()
 			fw.is_nil(BuffButton(key)._calls.AddDispelTypeTexture, key .. " registers nothing")
 		end
 
-		for _, key in ipairs({ ENEMY_BUFF_GROUP, ENEMY_OTHER_BUFF_GROUP }) do
+		for _, key in ipairs({ ENEMY_PURGE_GROUP, ENEMY_OTHER_PURGE_GROUP }) do
 			local calls = BuffButton(key)._calls
 			local before = calls.AddDispelTypeTexture or 0
 
@@ -3536,6 +3569,8 @@ fw.describe("Target & Focus - your own auras and other people's", function()
 		env.phased.target = true
 		module:Refresh()
 		CheckSplit(false)
+
+		fw.eq(Filter(ENEMY_PURGE_GROUP), Filter(ENEMY_BUFF_GROUP), "the lit half widens with the plain one")
 	end)
 
 	it("follows the target in and out of sight with no event to say so", function()
@@ -3598,12 +3633,12 @@ fw.describe("Target & Focus - your own auras and other people's", function()
 			assert(filters and filters.maxDuration, key .. " takes the filter")
 		end
 
-		assert(GlowOn(container, ENEMY_OTHER_BUFF_GROUP):IsShown(), "an enemy's own buffs glow")
+		assert(GlowOn(container, ENEMY_OTHER_PURGE_GROUP):IsShown(), "an enemy's own buffs glow")
 		assert(not GlowOn(container, FRIEND_OTHER_BUFF_GROUP):IsShown(), "a friend's never do")
 
 		options.PurgeGlow = false
 		module:Refresh()
-		assert(not GlowOn(container, ENEMY_OTHER_BUFF_GROUP):IsShown(), "and the switch reaches them")
+		assert(not GlowOn(container, ENEMY_OTHER_PURGE_GROUP):IsShown(), "and the switch reaches them")
 	end)
 
 	it("previews both sizes inside the budget", function()

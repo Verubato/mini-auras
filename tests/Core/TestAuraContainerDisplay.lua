@@ -147,7 +147,7 @@ fw.describe("AuraContainerDisplay - creation", function()
 		assert(instance.Frame._flowMaxLineSize == full, "switching it back on puts it back")
 	end)
 
-	fw.it("gives one group its own spacing, and measures the wrap cap by it while it can draw", function()
+	fw.it("gives one group its own spacing, and makes room for it on a line short of another icon", function()
 		local instance = display:New(_G.UIParent, "target", {
 			{ Key = "wide", FilterString = "HARMFUL|CROWD_CONTROL", MaxIcons = 3 },
 			{ Key = "plain", FilterString = "HARMFUL", MaxIcons = 3 },
@@ -162,6 +162,11 @@ fw.describe("AuraContainerDisplay - creation", function()
 		fw.eq(groups.plain.layout.elementSpacing, 2, "the other keeps the display's")
 		fw.eq(instance.Frame._flowMaxLineSize, cap + 3 * 5)
 
+		-- Three gaps of 20 would let a fourth 30px icon on at 126.
+		instance:SetGroupSpacing({ "wide" }, 22)
+		fw.eq(instance.Frame._flowMaxLineSize, 125, "a line without the gaps keeps its count")
+		instance:SetGroupSpacing({ "wide" }, 7)
+
 		instance:SetMaxIcons("wide", 0)
 		fw.eq(instance.Frame._flowMaxLineSize, cap, "a group that draws nothing takes no room")
 
@@ -169,6 +174,27 @@ fw.describe("AuraContainerDisplay - creation", function()
 		instance:SetGroupSpacing({ "wide" }, nil)
 		fw.eq(groups.wide.layout.elementSpacing, 2, "nil goes back")
 		fw.eq(instance.Frame._flowMaxLineSize, cap)
+	end)
+
+	fw.it("keeps a slightly larger icon's count too when it makes room for a wider gap", function()
+		local instance = display:New(_G.UIParent, "target", {
+			{ Key = "lit", FilterString = "HELPFUL", MaxIcons = 6, Spacing = 6 },
+			{ Key = "plain", FilterString = "HELPFUL", MaxIcons = 6, SizeScale = 14 / 12 },
+		}, 12, 3, "Test", { PerLine = 6 })
+
+		assert(instance.Frame._flowMaxLineSize < 7 * 14 + 6 * 3, "a seventh 14px icon stays off the line")
+	end)
+
+	fw.it("makes room once for a larger group split in two", function()
+		local function Cap(sharesLine)
+			return display:New(_G.UIParent, "target", {
+				{ Key = "lit", FilterString = "HELPFUL", MaxIcons = 3, SizeScale = 1.5, SharesLine = sharesLine },
+				{ Key = "plain", FilterString = "HELPFUL", MaxIcons = 3, SizeScale = 1.5 },
+			}, 30, 2, "Test", { PerLine = 3 }).Frame._flowMaxLineSize
+		end
+
+		fw.eq(Cap(true), 3 * 32 + 3 * 15)
+		fw.eq(Cap(nil), 3 * 32 + 6 * 15, "two groups of their own each count")
 	end)
 
 	fw.it("builds a glow frame per button", function()

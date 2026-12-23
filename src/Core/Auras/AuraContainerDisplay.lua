@@ -1544,22 +1544,37 @@ local function LineSize(instance)
 
 	local size = instance.Size
 	local spacing = instance.Spacing
-	local premium = 0
+	local premium, widerGap = 0, 0
 
 	for _, group in ipairs(instance.Groups) do
-		local extra = GroupSize(instance, group) - size
+		if group.MaxIcons ~= 0 and not group.Spacer then
+			local drawn = GroupSize(instance, group)
 
-		if group.Spacing and group.MaxIcons ~= 0 then
-			spacing = math.max(spacing, group.Spacing)
-		end
+			widerGap = math.max(widerGap, (group.Spacing or spacing) - spacing)
 
-		if extra > 0 then
-			premium = premium + extra * math.min(group.MaxIcons or 3, perLine)
+			if drawn > size and not group.SharesLine then
+				premium = premium + (drawn - size) * math.min(group.MaxIcons or 3, perLine)
+			end
 		end
 	end
 
 	-- Every scaled icon a group can land on one line counts, or a full line wraps early.
 	local byCount = perLine * size + perLine * spacing + premium
+
+	if widerGap > 0 then
+		local widening = widerGap * perLine
+
+		-- Stops short of one more icon, so a line all of one size keeps its count without the wider gaps.
+		for _, group in ipairs(instance.Groups) do
+			if group.MaxIcons ~= 0 and not group.Spacer then
+				local pitch = GroupSize(instance, group) + spacing
+
+				widening = math.min(widening, pitch - (byCount + spacing) % pitch - 1)
+			end
+		end
+
+		byCount = byCount + math.max(0, widening)
+	end
 
 	return lineWidth and math.min(byCount, lineWidth) or byCount
 end
@@ -2739,6 +2754,8 @@ end
 ---Changed after creation with SetGroupSizeScale.
 ---@field Spacing number? The gap between this group's icons and lines. Unset follows the display.
 ---Changed after creation with SetGroupSpacing.
+---@field SharesLine boolean? Set when another group of the same size, open whenever this one is,
+---already makes room for these icons.
 ---@field LayoutIndex number? Where this group sits in the row, for a display whose groups are not
 ---declared in the order they are drawn in. Unset leaves the engine on declaration order.
 ---@field Spacer number? Draws nothing and makes the container this many pixels longer, on a line of
