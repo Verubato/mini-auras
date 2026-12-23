@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the Healer in CC icons sitting to the bottom right of the text when your group has more than one other healer.
+
 ## 5.49.0
 
 - Added a Target & Focus module that replaces the buffs and debuffs on Blizzard's target and focus frames. A big thanks to Avizura for all the help testing this.

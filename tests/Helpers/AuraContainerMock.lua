@@ -698,6 +698,9 @@ local function NewAuraContainer(name, parent, template)
 	function container:SetFlowLayoutGrowthDirection(h, v)
 		container._flowGrowth = { h = h, v = v }
 	end
+	function container:SetFlowLayoutPadding(left, right, top, bottom)
+		container._flowPadding = { Left = left, Right = right, Top = top, Bottom = bottom }
+	end
 	function container:SetFlowLayoutMaximumLineSize(size)
 		container._flowMaxLineSize = size
 	end
@@ -749,7 +752,7 @@ end
 
 ---Whether a declared group would claim an aura, going by who cast it.
 ---@param group table
----@param aura { Helpful: boolean?, Mine: boolean? }
+---@param aura { Helpful: boolean?, Mine: boolean?, CrowdControl: boolean? }
 ---@return boolean
 local function Claims(group, aura)
 	local answers = {
@@ -757,6 +760,7 @@ local function Claims(group, aura)
 		HARMFUL = aura.Helpful ~= true,
 		PLAYER = aura.Mine == true,
 		["!PLAYER"] = aura.Mine ~= true,
+		CROWD_CONTROL = aura.CrowdControl == true,
 	}
 
 	for token in group.filterString:gmatch("[^|]+") do
@@ -773,13 +777,15 @@ local function Claims(group, aura)
 end
 
 ---Lays a container's groups out over some auras, as AnchorUtil.ApplyFlowLayout does for a row that
----runs across and wraps. Y counts away from the edge the row grows from.
+---runs across and wraps. Y counts away from the edge the row grows from. The padding modelled is the
+---one past the end of a line.
 ---@param container table
----@param auras { Helpful: boolean?, Mine: boolean? }[]
+---@param auras { Helpful: boolean?, Mine: boolean?, CrowdControl: boolean? }[]
 ---@return { Width: number, Height: number, Lines: number, Placed: { Key: string, X: number, Y: number, Size: number }[] }
 function M.flowLayout(container, auras)
 	local maximum = container._flowMaxLineSize or math.huge
-	local result = { Width = 0, Height = 0, Lines = 0, Placed = {} }
+	local endPadding = container._flowPadding and container._flowPadding.Right or 0
+	local result = { Width = endPadding, Height = 0, Lines = 0, Placed = {} }
 	local keys, places = {}, {}
 	local line, y, linePrimary, lineCross = 1, 0, 0, 0
 
@@ -818,7 +824,7 @@ function M.flowLayout(container, auras)
 			end
 
 			result.Placed[#result.Placed + 1] = { Key = key, X = linePrimary, Y = y, Size = layout.elementHeight }
-			result.Width = math.max(result.Width, linePrimary + layout.elementWidth)
+			result.Width = math.max(result.Width, linePrimary + layout.elementWidth + endPadding)
 			result.Height = math.max(result.Height, y + layout.elementHeight)
 			linePrimary = linePrimary + layout.elementWidth + (layout.elementSpacing or 0)
 			lineCross = math.max(lineCross, layout.elementHeight)

@@ -257,6 +257,63 @@ fw.describe("AuraContainerDisplay - spacer groups", function()
 	end)
 end)
 
+fw.describe("AuraContainerDisplay - rows whose widths add up", function()
+	fw.before_each(acm.reset)
+
+	local function newCells(options)
+		return display:New(_G.UIParent, "party1", {
+			{ Key = "icons", FilterString = "HARMFUL", MaxIcons = 5 },
+		}, 30, 4, "Test", options)
+	end
+
+	fw.it("gives every aura an equal cell past the overlap, and an empty row nothing", function()
+		local overlap = display:GetCellOverlap()
+		local full = newCells({ CellShare = 1 })
+		local half = newCells({ CellShare = 0.5, Blank = true })
+
+		for count = 0, 3 do
+			local auras = {}
+
+			for index = 1, count do
+				auras[index] = {}
+			end
+
+			fw.eq(acm.flowLayout(full.Frame, auras).Width - overlap, count * 34)
+			fw.eq(acm.flowLayout(half.Frame, auras).Width - overlap, count * 17)
+		end
+	end)
+
+	fw.it("draws nothing on a blank display and keeps it out of the mouse's way", function()
+		local buttons = newCells({ CellShare = 0.5, Blank = true }).Frame._groups.icons.buttons
+
+		assert(#buttons > 0, "the display has buttons")
+
+		for _, button in ipairs(buttons) do
+			fw.eq(button._alpha, 0)
+			fw.eq(button._mouseEnabled, false)
+			fw.eq(button:GetNumRegions(), 0)
+		end
+	end)
+
+	fw.it("holds a blank display's new size back for as long as a drawn one's", function()
+		local full = newCells({ CellShare = 1 })
+		local half = newCells({ CellShare = 0.5, Blank = true })
+
+		acm.restricted = true
+		full:ApplyConfig(40, 4)
+		half:ApplyConfig(40, 4)
+
+		fw.eq(full.Frame._groups.icons.layout.elementWidth, 34)
+		fw.eq(half.Frame._groups.icons.layout.elementWidth, 17)
+
+		acm.restricted = false
+		acm.tickAll(1)
+
+		fw.eq(full.Frame._groups.icons.layout.elementWidth, 44)
+		fw.eq(half.Frame._groups.icons.layout.elementWidth, 22)
+	end)
+end)
+
 fw.describe("AuraContainerDisplay - a pixel limit on a line", function()
 	fw.before_each(acm.reset)
 

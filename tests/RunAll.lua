@@ -80,6 +80,7 @@ local testFiles = {
     "tests/Modules/TestUnitFrameProfiles.lua",
     "tests/Modules/TestCrowdControlZoneGate.lua",
     "tests/Modules/TestCrowdControlDisplay.lua",
+    "tests/Modules/TestHealerCrowdControlDisplay.lua",
     "tests/Modules/TestTrinketsAnchors.lua",
     "tests/Modules/TestTestModePreview.lua",
     "tests/Modules/TestImportantAurasTestMode.lua",

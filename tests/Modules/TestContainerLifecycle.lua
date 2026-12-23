@@ -868,10 +868,10 @@ fw.describe("HealerCrowdControlModule 12.1 - warning-text label containers", fun
 		local label, icons
 		for _, container in ipairs(env.containersForUnit(token)) do
 			local button = container._buttons[1]
-			if #button._createdTextures == 0 then
-				label = container
-			else
+			if #button._createdTextures > 0 then
 				icons = container
+			elseif #button._createdFontStrings > 0 then
+				label = container
 			end
 		end
 		return label, icons
@@ -1761,14 +1761,14 @@ fw.describe("HealerCrowdControlModule 12.1 - a new healer behind the token a dis
 		end
 	end
 
-	---The healer's icon and label containers.
+	---The healer's icon, measuring, and label containers.
 	local function Containers()
 		local list = env.containersForUnit(TOKEN)
-		assert(#list == 2, "expected an icon and a label container for " .. TOKEN .. ", got " .. #list)
+		assert(#list == 3, "expected three containers for " .. TOKEN .. ", got " .. #list)
 		return list
 	end
 
-	fw.it("re-reads both of a healer's containers on an occupant event", function()
+	fw.it("re-reads every one of a healer's containers on an occupant event", function()
 		WithHealer(function()
 			for _, event in ipairs(OCCUPANT_EVENTS) do
 				local before = {}
@@ -1816,14 +1816,14 @@ fw.describe("HealerCrowdControlModule 12.1 - a healer changing sides", function(
 	local CC_KEY = auraFilters.GroupKey.CrowdControl
 	local TOKEN = "party3"
 
-	fw.it("moves the crowd control map on both containers when the unit state poller re-asks", function()
+	fw.it("moves the crowd control map on every container when the unit state poller re-asks", function()
 		env.healers[TOKEN] = true
 		healerCC:Refresh()
 		acm.tickAll(400)
 
 		local ok, err = pcall(function()
 			local containers = env.containersForUnit(TOKEN)
-			assert(#containers == 2, "an icon and a label container for " .. TOKEN)
+			assert(#containers == 3, "three containers for " .. TOKEN)
 
 			for _, container in ipairs(containers) do
 				fw.is_nil(container._groups[CC_KEY].candidateFilters, "a friend's CC group carries no map")

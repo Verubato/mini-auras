@@ -102,12 +102,13 @@ local function UpdateAnchorSize()
 	healerAnchor:SetSize(width, height)
 end
 
----Lays the per-healer aura containers out in a chain under the anchor. Chaining containers to each
----other avoids reading their sizes, which may be secret, and an empty container collapses so the
----row only takes space for healers that are actually CC'd.
+---Lays the per-healer aura containers out in a row centred under the anchor. The sizes may be
+---secret, so the half-width containers are chained leftwards from the centre to find where the row
+---starts. Only healers that are actually CC'd take up space.
 local function LayoutHealerDisplays()
 	local options = db.Modules.HealerCrowdControl
 	local spacing = options.IconSpacing or 2
+	local overlap = auraContainerDisplay:GetCellOverlap()
 
 	wipe(healerOrderScratch)
 	for unit in pairs(activePool) do
@@ -115,19 +116,30 @@ local function LayoutHealerDisplays()
 	end
 	table.sort(healerOrderScratch)
 
+	local rowStart
+	for _, unit in ipairs(healerOrderScratch) do
+		local frame = activePool[unit].HalfDisplay.Frame
+		frame:ClearAllPoints()
+		if rowStart then
+			frame:SetPoint("BOTTOMRIGHT", rowStart, "BOTTOMLEFT", overlap, 0)
+		else
+			-- The last icon's gap counts towards the row's width but is not seen.
+			frame:SetPoint("BOTTOMRIGHT", healerAnchor, "BOTTOM", spacing / 2 + overlap, 0)
+		end
+		rowStart = frame
+	end
+
 	local previous
 	for _, unit in ipairs(healerOrderScratch) do
-		local item = activePool[unit]
-		local frame = item and item.Display and item.Display.Frame
-		if frame then
-			frame:ClearAllPoints()
-			if previous then
-				frame:SetPoint("LEFT", previous, "RIGHT", spacing, 0)
-			else
-				frame:SetPoint("BOTTOM", healerAnchor, "BOTTOM", 0, 0)
-			end
-			previous = frame
+		local frame = activePool[unit].Display.Frame
+		frame:ClearAllPoints()
+		if previous then
+			-- By the bottom edge, since an empty container is not as tall as an icon.
+			frame:SetPoint("BOTTOMLEFT", previous, "BOTTOMRIGHT", -overlap, 0)
+		else
+			frame:SetPoint("BOTTOMLEFT", rowStart, "BOTTOMLEFT", 0, 0)
 		end
+		previous = frame
 	end
 end
 
@@ -193,6 +205,13 @@ local function RefreshHealerDisplays()
 			display:SetShown(options.Icons.Enabled ~= false and not testModeActive)
 		end
 
+		local half = item.HalfDisplay
+		if half then
+			half:ApplyConfig(iconSize, options.IconSpacing or 2)
+			half:SetEnabled(options.Icons.Enabled ~= false)
+			half:SetShown(options.Icons.Enabled ~= false and not testModeActive)
+		end
+
 		local label = item.LabelDisplay
 		if label then
 			label:ApplyConfig(fontSize, 0, BuildLabelStyle(options))
@@ -225,6 +244,10 @@ local function RefreshHealerDisplays()
 				item.Display:ApplyConfig(iconSize, options.IconSpacing or 2, BuildStyle(options))
 			end
 
+			if item.HalfDisplay then
+				item.HalfDisplay:ApplyConfig(iconSize, options.IconSpacing or 2)
+			end
+
 			if item.LabelDisplay then
 				item.LabelDisplay:ApplyConfig(fontSize, 0, BuildLabelStyle(options))
 			end
@@ -242,6 +265,10 @@ local function DiscardActiveEntries()
 			item.Display:SetEnabled(false)
 			item.Display:Hide()
 		end
+		if item.HalfDisplay then
+			item.HalfDisplay:SetEnabled(false)
+			item.HalfDisplay:Hide()
+		end
 		if item.LabelDisplay then
 			item.LabelDisplay:SetEnabled(false)
 			item.LabelDisplay:Hide()
@@ -255,6 +282,9 @@ local function EnableWatchers()
 	for _, item in pairs(activePool) do
 		if item.Display then
 			item.Display:SetEnabled(true)
+		end
+		if item.HalfDisplay then
+			item.HalfDisplay:SetEnabled(true)
 		end
 	end
 end
@@ -273,6 +303,12 @@ local function ApplyUnitGates(item)
 	if item.Display then
 		item.Display:ApplyIdentityGate()
 		item.Display:SetMaxIcons(auraFilters.GroupKey.CrowdControl,
+			visible and IconBudget(db.Modules.HealerCrowdControl) or 0, true)
+	end
+
+	if item.HalfDisplay then
+		item.HalfDisplay:ApplyIdentityGate()
+		item.HalfDisplay:SetMaxIcons(auraFilters.GroupKey.CrowdControl,
 			visible and IconBudget(db.Modules.HealerCrowdControl) or 0, true)
 	end
 
@@ -329,6 +365,10 @@ local function RefreshHealers(occupantMoved)
 				item.Display:SetUnit(healer)
 				item.Display:SetEnabled(true)
 			end
+			if item.HalfDisplay then
+				item.HalfDisplay:SetUnit(healer)
+				item.HalfDisplay:SetEnabled(true)
+			end
 			if item.LabelDisplay then
 				-- Enabled/shown state follows the ShowWarningText option in RefreshHealerDisplays.
 				item.LabelDisplay:SetUnit(healer)
@@ -338,6 +378,9 @@ local function RefreshHealers(occupantMoved)
 			if occupantMoved then
 				if item.Display then
 					item.Display:RequestRefresh()
+				end
+				if item.HalfDisplay then
+					item.HalfDisplay:RequestRefresh()
 				end
 				if item.LabelDisplay then
 					item.LabelDisplay:RequestRefresh()
@@ -363,7 +406,17 @@ local function RefreshHealers(occupantMoved)
 					-- built the moment a healer turns up, which in an arena is mid-match while
 					-- auras are secret and every button setter is refused. Its buttons would
 					-- then keep the unstyled look, no glow and no border, for the whole game.
-					{ Style = BuildStyle(options), MasqueGroup = MASQUE_GROUP }
+					{ Style = BuildStyle(options), MasqueGroup = MASQUE_GROUP, CellShare = 1 }
+				),
+				-- On the same filter and budget, so it always holds the same number of auras.
+				HalfDisplay = auraContainerDisplay:New(
+					healerAnchor,
+					healer,
+					{ auraFilters:GroupSpec("CrowdControl", IconBudget(options)) },
+					tonumber(options.Icons.Size) or 32,
+					options.IconSpacing or 2,
+					MASQUE_GROUP,
+					{ Blank = true, CellShare = 0.5 }
 				),
 			}
 			-- The warning text: a label-only container on the same CC filter, so the engine
@@ -509,6 +562,9 @@ function M:EnsureFrames(occupantMoved)
 			if item.Display then
 				item.Display:Hide()
 			end
+			if item.HalfDisplay then
+				item.HalfDisplay:Hide()
+			end
 			if item.LabelDisplay then
 				item.LabelDisplay:Hide()
 			end
@@ -627,4 +683,5 @@ end
 ---@class HealerWatchEntry
 ---@field Unit string
 ---@field Display AuraContainerDisplay?
+---@field HalfDisplay AuraContainerDisplay? Half as wide as Display and never seen. It centres the row.
 ---@field LabelDisplay AuraContainerDisplay? The label-only warning-text container.
