@@ -312,6 +312,7 @@ L:RegisterLocale("frFR", function() return {
 	["Target"] = "Cible",
 	["Focus"] = "Focalisation",
 	["Pet"] = "Familier",
+	["Target of target"] = "Cible de la cible",
 	["Reverses the direction of the cooldown swipe."] = "Inverse le sens de l'animation de recharge.",
 
 	-- Party Trinkets tab

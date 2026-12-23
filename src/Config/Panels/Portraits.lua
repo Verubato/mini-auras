@@ -144,6 +144,7 @@ function M:Build(panel)
 		{ Key = "Target", Label = L["Target"] },
 		{ Key = "Focus", Label = L["Focus"] },
 		{ Key = "Pet", Label = L["Pet"] },
+		{ Key = "TargetTarget", Label = L["Target of target"], ShipsOff = true },
 	}
 
 	local unitsRow
@@ -152,7 +153,13 @@ function M:Build(panel)
 			Parent = panel,
 			LabelText = unit.Label,
 			GetValue = function()
-				return db.Modules.Portrait.Units[unit.Key] ~= false
+				local on = db.Modules.Portrait.Units[unit.Key]
+
+				if unit.ShipsOff then
+					return on == true
+				end
+
+				return on ~= false
 			end,
 			SetValue = function(value)
 				db.Modules.Portrait.Units[unit.Key] = value

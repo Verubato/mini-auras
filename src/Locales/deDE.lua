@@ -312,6 +312,7 @@ L:RegisterLocale("deDE", function() return {
 	["Target"] = "Ziel",
 	["Focus"] = "Fokus",
 	["Pet"] = "Begleiter",
+	["Target of target"] = "Ziel des Ziels",
 	["Reverses the direction of the cooldown swipe."] = "Kehrt die Richtung des Abklingzeit-Wischens um.",
 
 	-- Party Trinkets tab

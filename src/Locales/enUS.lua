@@ -313,6 +313,7 @@ L:SetDefaultStrings({
 	["Target"] = "Target",
 	["Focus"] = "Focus",
 	["Pet"] = "Pet",
+	["Target of target"] = "Target of target",
 	["Reverses the direction of the cooldown swipe."] = "Reverses the direction of the cooldown swipe.",
 
 	-- Party Trinkets tab

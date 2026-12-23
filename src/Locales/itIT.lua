@@ -312,6 +312,7 @@ L:RegisterLocale("itIT", function() return {
 	["Target"] = "Bersaglio",
 	["Focus"] = "Focus",
 	["Pet"] = "Compagno",
+	["Target of target"] = "Bers. del bersaglio",
 	["Reverses the direction of the cooldown swipe."] = "Inverte la direzione dello scorrimento della ricarica.",
 
 	-- Party Trinkets tab

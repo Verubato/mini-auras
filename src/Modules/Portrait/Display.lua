@@ -64,6 +64,7 @@ local UNIT_OPTION_KEY = {
 	target = "Target",
 	focus = "Focus",
 	pet = "Pet",
+	targettarget = "TargetTarget",
 }
 
 ---@type Db
@@ -596,6 +597,11 @@ end
 ---@return boolean
 function M:IsUnitOn(unit)
 	local switches = db.Modules.Portrait.Units
+
+	-- Ships off, so a missing switch must not turn it on.
+	if unit == "targettarget" then
+		return switches ~= nil and switches.TargetTarget == true
+	end
 
 	return not switches or switches[UNIT_OPTION_KEY[unit]] ~= false
 end

@@ -312,6 +312,7 @@ L:RegisterLocale("zhCN", function() return {
 	["Target"] = "目标",
 	["Focus"] = "焦点",
 	["Pet"] = "宠物",
+	["Target of target"] = "目标的目标",
 	["Reverses the direction of the cooldown swipe."] = "反转冷却时间滑动动画的方向。",
 
 	-- Party Trinkets tab

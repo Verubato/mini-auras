@@ -522,6 +522,31 @@ fw.describe("Portraits page - the switches that ship off", function()
 		Click(switch)
 		assert(portrait.ShowMilliseconds == false, "the second turns it off")
 	end)
+
+	fw.it("offers the target of target, and writes only its own switch", function()
+		local addon = Load()
+		local page = ShowPage(addon)
+		local switch = SwitchFor(addon.L["Target of target"], page)
+		local units = addon.Framework:GetSavedVars().Modules.Portrait.Units
+
+		fw.not_nil(switch, "the page offers the target of target switch")
+		assert(units.TargetTarget == false, "ships off")
+
+		Click(switch)
+		assert(units.TargetTarget == true, "the click turns it on")
+		assert(units.Target == true, "and leaves the target alone")
+	end)
+
+	fw.it("reads a missing target of target entry as off", function()
+		local addon = Load()
+		local page = ShowPage(addon)
+		local switch = SwitchFor(addon.L["Target of target"], page)
+
+		addon.Framework:GetSavedVars().Modules.Portrait.Units.TargetTarget = nil
+		switch:MiniRefresh()
+
+		fw.eq(switch:GetChecked(), false, "an absent switch shows unticked")
+	end)
 end)
 
 fw.describe("Portraits page - the unit switches", function()

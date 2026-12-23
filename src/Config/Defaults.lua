@@ -219,6 +219,8 @@ local dbDefaults = {
 				Target = true,
 				Focus = true,
 				Pet = true,
+				-- Off, because its portrait is small and an update should not add icons to it.
+				TargetTarget = false,
 			},
 			-- Which of the unflagged buffs the player wants on their own portrait, under every
 			-- flagged category. Buffs only: 12.1 drops a spell id map for harmful auras on a unit

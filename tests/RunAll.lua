@@ -75,6 +75,7 @@ local testFiles = {
     "tests/Modules/TestPortraitEllesmereMask.lua",
     "tests/Modules/TestPortraitFlareUI.lua",
     "tests/Modules/TestPortraitFlareUICallback.lua",
+    "tests/Modules/TestPortraitTargetTarget.lua",
     "tests/Modules/TestUnitFrameRetarget.lua",
     "tests/Modules/TestUnitFrameWarmup.lua",
     "tests/Modules/TestUnitFrameProfiles.lua",

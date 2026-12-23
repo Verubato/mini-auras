@@ -312,6 +312,7 @@ L:RegisterLocale("ruRU", function() return {
 	["Target"] = "Цель",
 	["Focus"] = "Фокус",
 	["Pet"] = "Питомец",
+	["Target of target"] = "Цель цели",
 	["Reverses the direction of the cooldown swipe."] = "Изменяет направление смахивания перезарядки.",
 
 	-- Party Trinkets tab

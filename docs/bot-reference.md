@@ -1160,14 +1160,17 @@ so the same auras are not drawn twice.
 ## Portraits
 
 Sidebar: General > Portraits. Shows CC, defensives and other important spells on the player,
-target, focus and pet portraits.
+target, focus, pet, and target of target portraits.
 
 Settings: **Enabled** (single switch, applies everywhere, default on), **Reverse swipe**
 (default on), **Show numbers** (default on), **Milliseconds** (default off), and **Font Scale**
-(0.5-2.0, step 0.05, default 1.0).
+(0.5-2.0, step 0.05, default 1.0). A **Units** row picks the portraits: Player, Target, Focus,
+and Pet default on, and Target of target defaults off.
 
 **Milliseconds** shows decimals on the countdown once it drops below the global threshold in
 Misc, on the portrait icon and the interrupt icon.
+
+**Target of target** has no interrupt icon.
 
 **Show numbers** is the countdown text on the portrait icon and the interrupt icon. The cooldown
 swipe stays either way, and the global **Disable Numbers** in Misc still takes the text off
@@ -1190,6 +1193,10 @@ exception and stays list-driven.
 Supported portrait providers: Blizzard frames, ElvUI, TPerl, UUF (Unhalted Unit Frames),
 MSUF, Ellesmere UI Unit Frames, EnhancedQoL, Shadowed Unit Frames, FlareUI. Every provider covers the
 pet portrait except ElvUI, TPerl, and FlareUI, which cover player, target, and focus only.
+Target of target works on Blizzard frames, ElvUI, MSUF, Ellesmere UI Unit Frames, and Shadowed
+Unit Frames, when that frame's own portrait is switched on. Reload after switching it on or
+off there.
+TPerl, UUF, EnhancedQoL, and FlareUI are not covered for target of target.
 Since 5.46.1 the FlareUI icons follow its portrait as it shows, hides, resizes, or changes
 between ring and square, on FlareUI versions that offer the portrait callback. Older versions
 attach once, when the unit first shows.

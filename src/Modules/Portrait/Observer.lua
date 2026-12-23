@@ -9,7 +9,7 @@ local M = {}
 addon.Modules.Portrait.Observer = M
 
 -- Callbacks that re-render each container attached to a unit, filled as portraits are attached.
--- Only target and focus have any, since they are the only portraits whose occupant changes.
+-- Only target and focus have any, since they are the only portraits that show kicks.
 ---@type table<string, fun()[]>
 local unitUpdateFns = {}
 -- Tracker subscription key per unit, present while this module listens for that unit's kicks.

@@ -313,6 +313,7 @@ L:RegisterLocale("esMX", function() return {
 	["Target"] = "Objetivo",
 	["Focus"] = "Foco",
 	["Pet"] = "Mascota",
+	["Target of target"] = "Obj. del objetivo",
 	["Reverses the direction of the cooldown swipe."] = "Invierte la dirección del barrido del tiempo de reutilización.",
 
 	-- Party Trinkets tab

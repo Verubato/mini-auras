@@ -6,7 +6,7 @@ local observer = addon.Modules.Portrait.Observer
 local display  = addon.Modules.Portrait.Display
 local mini = addon.Framework
 
-local BLIZZARD_UNITS = { "player", "target", "focus", "pet" }
+local BLIZZARD_UNITS = { "player", "target", "focus", "pet", "targettarget" }
 
 local BLIZZARD_KEY = "blizzard"
 
@@ -191,6 +191,10 @@ local function GetBlizzardFrame(unit)
 		if PetFrame and PetFrame.portrait then
 			return PetFrame, PetFrame.portrait
 		end
+	elseif unit == "targettarget" then
+		if TargetFrameToT and TargetFrameToT.portrait then
+			return TargetFrameToT, TargetFrameToT.portrait
+		end
 	end
 
 	return nil
@@ -297,6 +301,8 @@ local function GetEllesmereUIFrame(unit)
 		frame = _G["EllesmereUIUnitFrames_Focus"]
 	elseif unit == "pet" then
 		frame = _G["EllesmereUIUnitFrames_Pet"]
+	elseif unit == "targettarget" then
+		frame = _G["EllesmereUIUnitFrames_TargetTarget"]
 	end
 
 	if not frame or (frame.IsForbidden and frame:IsForbidden()) then
@@ -308,6 +314,11 @@ local function GetEllesmereUIFrame(unit)
 	-- backdrop since it's always a Frame with stable dimensions across portrait modes.
 	local portrait = frame.Portrait and frame.Portrait.backdrop
 	if not portrait then
+		return nil, nil
+	end
+
+	-- This frame ships with its portrait hidden, and icons there would cover the health bar.
+	if unit == "targettarget" and not portrait:IsShown() then
 		return nil, nil
 	end
 
@@ -391,6 +402,11 @@ local function GetElvUIFrame(unit)
 		if ElvUF_Focus and ElvUF_Focus.Portrait then
 			return ElvUF_Focus, ElvUF_Focus.Portrait
 		end
+	elseif unit == "targettarget" then
+		-- A portrait switched off there stays behind hidden, and icons on it would cover the bars.
+		if ElvUF_TargetTarget and ElvUF_TargetTarget.Portrait and ElvUF_TargetTarget.Portrait:IsShown() then
+			return ElvUF_TargetTarget, ElvUF_TargetTarget.Portrait
+		end
 	end
 
 	return nil
@@ -406,11 +422,10 @@ local function AttachBlizzardFrame(unit)
 
 	local mask = display:GetPortraitMask(unitFrame) or display:CreatePortraitMask(portrait)
 	-- Drops the portrait and its icons a strata below the unit frame, so the border art draws over
-	-- the icon edge instead of the other way round. Not the pet, whose mask anchors to the
-	-- portrait instead of carrying its own size, and moving that portrait out of PetFrame blacks
-	-- out the frame's border art.
+	-- the icon edge instead of the other way round.
 	local portraitLayer, snapshot
-	if unit ~= "pet" then
+	-- These two masks follow the portrait, and moving it out of its frame blacks out the border art.
+	if unit ~= "pet" and unit ~= "targettarget" then
 		portraitLayer, snapshot = display:CreatePortraitLayer(portrait)
 	end
 
@@ -687,13 +702,13 @@ end
 -- Third-party attach functions and the units each one supports. Every addon gets a look at every
 -- unit, and whichever is actually loaded is the one that attaches.
 local THIRD_PARTY_ATTACH = { -- luaconv: references the attach functions above
-	{ Attach = AttachElvUIFrame,        Units = { "player", "target", "focus" } },
+	{ Attach = AttachElvUIFrame,        Units = { "player", "target", "focus", "targettarget" } },
 	{ Attach = AttachTPerlFrame,        Units = { "player", "target", "focus" } },
 	{ Attach = AttachUUFFrame,          Units = { "player", "target", "focus", "pet" } },
-	{ Attach = AttachMSUFFrame,         Units = { "player", "target", "focus", "pet" } },
-	{ Attach = AttachEllesmereUIFrame,  Units = { "player", "target", "focus", "pet" } },
+	{ Attach = AttachMSUFFrame,         Units = { "player", "target", "focus", "pet", "targettarget" } },
+	{ Attach = AttachEllesmereUIFrame,  Units = { "player", "target", "focus", "pet", "targettarget" } },
 	{ Attach = AttachEQolFrame,         Units = { "player", "target", "focus", "pet" } },
-	{ Attach = AttachSUFFrame,          Units = { "player", "target", "focus", "pet" } },
+	{ Attach = AttachSUFFrame,          Units = { "player", "target", "focus", "pet", "targettarget" } },
 	{ Attach = AttachFlareUIFrame,      Units = { "player", "target", "focus" } },
 }
 

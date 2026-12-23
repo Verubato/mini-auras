@@ -32,6 +32,8 @@ local UNIT_CHANGE_EVENT = {
 	pet = "UNIT_PET",
 }
 
+local TARGET_TARGET = "targettarget"
+
 ---@type Db
 local db
 local testModeActive = false
@@ -85,7 +87,7 @@ local function SyncUnits()
 		gate:SetActive(on)
 
 		-- Only the target and focus portraits listen for kicks.
-		if unit ~= "pet" then
+		if unit == "target" or unit == "focus" then
 			if on then
 				observer:WatchKick(unit)
 			else
@@ -118,6 +120,25 @@ local function SetTestMode(active)
 	M:Refresh()
 end
 
+---Its own frame, because the target's gate registers the same event and would take it away here
+---when the target is switched off.
+---@return EventGate
+local function CreateTargetTargetGate()
+	local events = CreateFrame("Frame")
+	events:SetScript("OnEvent", function()
+		display:RefreshUnitAuras(TARGET_TARGET)
+	end)
+
+	return eventGate:New(events, { "PLAYER_TARGET_CHANGED" }, {
+		OnActivate = function()
+			events:RegisterUnitEvent("UNIT_TARGET", "target")
+		end,
+		OnDeactivate = function()
+			events:UnregisterEvent("UNIT_TARGET")
+		end,
+	})
+end
+
 local function Setup()
 	-- Containers track their unit token but do not refresh when the token's occupant changes, so
 	-- the re-parse has to be forced here.
@@ -135,6 +156,8 @@ local function Setup()
 	for unit, event in pairs(UNIT_CHANGE_EVENT) do
 		unitChangeGates[unit] = eventGate:New(unitChangeEvents, { event })
 	end
+
+	unitChangeGates[TARGET_TARGET] = CreateTargetTargetGate()
 end
 
 -- Events stay unregistered while disabled. The addon-wide Refresh is what brings the module back.
