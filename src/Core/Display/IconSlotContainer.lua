@@ -339,7 +339,7 @@ local function ApplyStaticGlowPadding(glowFrame, parent)
 	if issecretvalue(width) or not (width and width > 0) then
 		width = parent.DesiredSize or 30
 	end
-	local padding = width * glowFrame.PaddingFactor
+	local padding = glowStyles:GetPadding(glowFrame, width)
 	glowFrame:SetPoint("TOPLEFT", parent, "TOPLEFT", -padding, padding)
 	glowFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", padding, -padding)
 end

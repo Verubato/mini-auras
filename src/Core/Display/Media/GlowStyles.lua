@@ -40,6 +40,8 @@ M.PortraitMask = PORTRAIT_MASK
 --   BlendMode     - texture blend mode.
 --   Desaturated   - strip the asset's own colour so tints apply uniformly.
 --   PaddingFactor - how far the overlay extends past the icon, as a multiple of its size.
+--   FixedWidth    - optional width the overlay holds while the icon's share allows it.
+--   MinPaddingFactor - the smallest share a FixedWidth overlay may shrink to.
 M.Specs = {
 	-- The halo needs to extend well past the icon edges to read correctly, hence the larger
 	-- padding share.
@@ -68,8 +70,10 @@ local PURGE_SPEC = {
 	Texture = "Interface\\TargetingFrame\\UI-TargetingFrame-Stealable",
 	BlendMode = "ADD",
 	Desaturated = false,
-	-- The game draws it 24 pixels wide over a 17 pixel icon.
+	-- The game draws it 24 pixels wide over its 17 and 21 pixel icons alike.
+	FixedWidth = 24,
 	PaddingFactor = (24 / 17 - 1) / 2,
+	MinPaddingFactor = (24 / 21 - 1) / 2,
 }
 
 ---The catalog name for a saved db.GlowType, falling back to the default for a style that is gone.
@@ -84,6 +88,20 @@ end
 ---@return table?
 function M:GetSpec(name)
 	return name == M.PurgeName and PURGE_SPEC or M.Specs[name]
+end
+
+---How far a glow reaches past each side of an icon.
+---@param spec table A spec from GetSpec, or a glow frame skinned with one.
+---@param size number The icon's size.
+---@return number
+function M:GetPadding(spec, size)
+	local widest = size * spec.PaddingFactor
+
+	if not spec.FixedWidth then
+		return widest
+	end
+
+	return math.min(widest, math.max(size * spec.MinPaddingFactor, (spec.FixedWidth - size) / 2))
 end
 
 ---Builds an unskinned glow overlay: a child frame carrying an OVERLAY texture. Skin it with
@@ -114,6 +132,8 @@ function M:ApplySpec(glowFrame, spec)
 	glowFrame.Texture:SetDesaturated(spec.Desaturated)
 	-- Read back by resize handlers that re-pad an already-built overlay.
 	glowFrame.PaddingFactor = spec.PaddingFactor
+	glowFrame.MinPaddingFactor = spec.MinPaddingFactor
+	glowFrame.FixedWidth = spec.FixedWidth
 end
 
 ---Squares off a cooldown's swipe. Called when an icon is built, so both shapes come from us and

@@ -56,7 +56,7 @@ function M:ApplyGlowStyle(widgets, button, styleName, size)
 
 	-- Re-anchoring invalidates the button's layout, and a restyle that changed neither the size nor
 	-- the style leaves the glow exactly where it already sits.
-	local padding = size * spec.PaddingFactor
+	local padding = glowStyles:GetPadding(spec, size)
 
 	if widgets.GlowPadding ~= padding then
 		widgets.GlowPadding = padding

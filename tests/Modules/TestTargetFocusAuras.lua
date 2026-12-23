@@ -812,7 +812,7 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 			local _, _, _, x = glow:GetPoint(1)
 			local width = button:GetWidth()
 
-			assert(math.abs((width - 2 * x) / width - 24 / 17) < 0.001, key .. " is sized like the game's")
+			assert(math.abs(width - 2 * x - 24) < 0.001, key .. " is as wide as the game draws it")
 		end
 	end
 
@@ -860,7 +860,10 @@ fw.describe("Target & Focus - the purge glow on the target row", function()
 				local tint = texture._lastArgs.SetVertexColor
 				local color = custom and options.PurgeColor or { R = 1, G = 1, B = 1 }
 
+				local _, _, _, x = glow:GetPoint(1)
+
 				assert(glow:IsShown(), "and it is up")
+				assert(math.abs(options.Size - 2 * x - 24) < 0.001, "as wide as the live one")
 				fw.eq(texture._lastArgs.SetTexture[1], STEALABLE_ART)
 				fw.eq(texture._lastArgs.SetBlendMode[1], "ADD")
 				fw.eq(texture._lastArgs.SetDesaturated[1], custom)

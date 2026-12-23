@@ -957,9 +957,10 @@ made once at the first login after updating.
 - **Show buff numbers** (on) and **Show debuff numbers** (on) - the countdown text on each. The
   global **Disable Numbers** in Misc still takes the text off everywhere.
 - **Purge glow** (on) - lights up the buffs on an enemy that you can take off, with the game's own
-  gold highlight. The **Glow Type** in Misc does not change it. It goes by the dispel spells your
-  character or pet knows (such as Dispel Magic, Purge, Spellsteal, Devour Magic, Soothe, or
-  Tranquilizing Shot) and the buff's dispel type, not by the game's own stealable check. A friendly
+  gold highlight. The **Glow Type** in Misc does not change it. It is 24 px wide on icons from 17 to
+  21 px, as the game draws it, and scales with the icon outside that range. Up to 5.49.0 it was wider
+  on icons above 17 px. It goes by the dispel spells your character or pet knows (such as Dispel
+  Magic, Purge, Spellsteal, Devour Magic, Soothe, or Tranquilizing Shot) and the buff's dispel type, not by the game's own stealable check. A friendly
   unit's buffs never glow. On WoW Forever the spells are Dispel Magic (priest), Purge (shaman),
   Devour Magic (a warlock's Felhunter), and Tranquilizing Shot (hunter, enrages only), so no other
   class sees a glow there.
