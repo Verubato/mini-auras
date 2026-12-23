@@ -506,6 +506,24 @@ fw.describe("Portraits page - the countdown numbers", function()
 	end)
 end)
 
+fw.describe("Portraits page - the switches that ship off", function()
+	fw.it("offers milliseconds, and writes it where the portrait reads it", function()
+		local addon = Load()
+		local page = ShowPage(addon)
+		local switch = SwitchFor(addon.L["Milliseconds"], page)
+		local portrait = addon.Framework:GetSavedVars().Modules.Portrait
+
+		fw.not_nil(switch, "the page offers the milliseconds switch")
+		assert(portrait.ShowMilliseconds == false, "ships off")
+
+		Click(switch)
+		assert(portrait.ShowMilliseconds == true, "the first click turns it on")
+
+		Click(switch)
+		assert(portrait.ShowMilliseconds == false, "the second turns it off")
+	end)
+end)
+
 fw.describe("Portraits page - the unit switches", function()
 	local UNITS = { "Player", "Target", "Focus", "Pet" }
 

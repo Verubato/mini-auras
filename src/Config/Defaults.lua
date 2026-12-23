@@ -211,6 +211,7 @@ local dbDefaults = {
 			ReverseCooldown = true,
 			-- On, so a portrait that has always counted down keeps doing it.
 			EnableNumbers = true,
+			ShowMilliseconds = false,
 			FontScale = 1.0,
 			-- Which unit frames get a portrait display.
 			Units = {

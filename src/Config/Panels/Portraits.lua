@@ -97,6 +97,21 @@ function M:Build(panel)
 
 	showNumbersChk:SetPoint("LEFT", enabled, "LEFT", checkColumnWidth * 2, 0)
 
+	local showMillisChk = mini:Checkbox({
+		Parent = panel,
+		LabelText = L["Milliseconds"],
+		Tooltip = L["Show decimal milliseconds on the cooldown timer when below the configured threshold."],
+		GetValue = function()
+			return db.Modules.Portrait.ShowMilliseconds == true
+		end,
+		SetValue = function(value)
+			db.Modules.Portrait.ShowMilliseconds = value
+			config:Apply(moduleName.Portrait)
+		end,
+	})
+
+	showMillisChk:SetPoint("LEFT", enabled, "LEFT", checkColumnWidth * 3, 0)
+
 	local fontScaleSlider = helpers:BuildClampedSlider({
 		Parent = panel,
 		LabelText = L["Font Scale"],
@@ -113,10 +128,8 @@ function M:Build(panel)
 		SettingsKey = moduleName.Portrait,
 	})
 
-	-- On the switch row, dropped by one gap so the slider's own label and value box have room
-	-- above them.
-	fontScaleSlider.Slider:SetPoint("TOP", reverseSweepChk, "TOP", 0, -verticalSpacing)
-	fontScaleSlider.Slider:SetPoint("LEFT", panel, "LEFT", checkColumnWidth * 3, 0)
+	-- The slider's own label and value box sit above it.
+	fontScaleSlider.Slider:SetPoint("TOPLEFT", enabled, "BOTTOMLEFT", 0, -verticalSpacing * 3)
 
 	local unitsDivider = mini:Divider({
 		Parent = panel,

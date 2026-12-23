@@ -310,8 +310,8 @@ pull ends.
   switches from hours to minutes at 90 minutes, and from minutes to seconds at 90 seconds. 5.48.0
   and earlier rounded down, so the same buff read 1h.
 - **Milliseconds**: displays with a "Milliseconds" checkbox (CC, Pet CC via CC path,
-  nameplate bars, Personal Auras) show decimal seconds once the remaining time drops below the
-  **Milliseconds Threshold** (Misc, 1-6 s, default 5).
+  nameplate bars, Personal Auras, Portraits) show decimal seconds once the remaining time drops
+  below the **Milliseconds Threshold** (Misc, 1-6 s, default 5).
 - **Font Scale** (0.5-2.0, step 0.05, default 1.0) scales one module's countdown
   text without touching its icon size. It is a per-module slider on its own page rather than one
   global value: Pet CC, Healer (labelled **Icon Text Scale** there, so it is not confused with
@@ -1163,7 +1163,11 @@ Sidebar: General > Portraits. Shows CC, defensives and other important spells on
 target, focus and pet portraits.
 
 Settings: **Enabled** (single switch, applies everywhere, default on), **Reverse swipe**
-(default on), **Show numbers** (default on), and **Font Scale** (0.5-2.0, step 0.05, default 1.0).
+(default on), **Show numbers** (default on), **Milliseconds** (default off), and **Font Scale**
+(0.5-2.0, step 0.05, default 1.0).
+
+**Milliseconds** shows decimals on the countdown once it drops below the global threshold in
+Misc, on the portrait icon and the interrupt icon.
 
 **Show numbers** is the countdown text on the portrait icon and the interrupt icon. The cooldown
 swipe stays either way, and the global **Disable Numbers** in Misc still takes the text off

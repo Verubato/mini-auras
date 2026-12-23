@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a Milliseconds option to portraits, which shows decimals on the countdown. It is off by default.
 - Fixed the Healer in CC icons sitting to the bottom right of the text when your group has more than one other healer.
 
 ## 5.49.0

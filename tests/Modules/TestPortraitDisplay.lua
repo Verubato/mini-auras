@@ -47,11 +47,13 @@ local module = env.addon.Modules.PortraitModule
 -- can only be read off the options KickSlot was handed.
 local kickSlot = env.addon.Core.KickSlot
 local kickHideNumbers
+local kickMilliseconds
 local realKickSlotRender = kickSlot.Render
 
 kickSlot.Render = function(self, container, kickEntry, slotOptions, previousTimer, onExpired)
 	if kickEntry then
 		kickHideNumbers = slotOptions.HideNumbers
+		kickMilliseconds = slotOptions.ShowMilliseconds
 	end
 
 	return realKickSlotRender(self, container, kickEntry, slotOptions, previousTimer, onExpired)
@@ -262,6 +264,84 @@ fw.describe("Portrait 12.1 - the countdown numbers", function()
 
 		portraitOptions().EnableNumbers = true
 		module:Refresh()
+	end)
+end)
+
+fw.describe("Portrait 12.1 - decimals on the countdown", function()
+	local THRESHOLD = 4
+	local savedThreshold = env.db.MillisecondsThreshold
+
+	---@return table button the top layer's button on the target portrait.
+	local function TargetButton()
+		local displays = displaysFor("target")
+		local display = displays[#displays]
+
+		return assert(display.Frame._groups[display.Groups[1].Key].buttons[1], "the group built a button")
+	end
+
+	---@return number seconds below which the preview icon counts in decimals.
+	local function PreviewThreshold()
+		module:StartTesting()
+
+		local container = assert(containerFor("target"), "no portrait container for target")
+		local seconds = container.Slots[1].Container.Cooldown._lastArgs.SetCountdownMillisecondsThreshold[1]
+
+		module:StopTesting()
+
+		return seconds
+	end
+
+	---@param on boolean
+	local function SetMilliseconds(on)
+		portraitOptions().ShowMilliseconds = on
+		module:Refresh()
+	end
+
+	fw.before_each(function()
+		env.db.MillisecondsThreshold = THRESHOLD
+		SetMilliseconds(false)
+	end)
+
+	fw.it("ships off, so nobody's portrait changes", function()
+		assert(env.addon.Config.Defaults.Modules.Portrait.ShowMilliseconds == false, "off by default")
+	end)
+
+	fw.it("puts decimals on the live icon below the shared threshold", function()
+		assert(TargetButton()._durationTextOptions.textFormatter.breakpoints[1].format == "%d",
+			"whole seconds while off")
+
+		SetMilliseconds(true)
+
+		local breakpoints = TargetButton()._durationTextOptions.textFormatter.breakpoints
+		assert(breakpoints[1].format == "%.1f", "tenths while on")
+		assert(breakpoints[2].threshold == THRESHOLD, "up to the shared threshold")
+
+		SetMilliseconds(false)
+		assert(TargetButton()._durationTextOptions.textFormatter.breakpoints[1].format == "%d",
+			"whole seconds again once off")
+	end)
+
+	fw.it("carries the switch to the interrupt icon both ways", function()
+		for _, on in ipairs({ true, false }) do
+			SetMilliseconds(on)
+			kickMilliseconds = nil
+			env.kicks.target = { Texture = "tex:kick", DurationObject = {}, StartTime = 0, Duration = 3 }
+			env.fireKick("target")
+
+			assert(kickMilliseconds == on, "the interrupt icon follows the switch")
+		end
+
+		env.kicks.target = nil
+	end)
+
+	fw.it("carries the switch to the preview", function()
+		assert(PreviewThreshold() == 0, "no decimals while off")
+
+		SetMilliseconds(true)
+		assert(PreviewThreshold() == THRESHOLD, "decimals below the threshold while on")
+
+		SetMilliseconds(false)
+		env.db.MillisecondsThreshold = savedThreshold
 	end)
 end)
 
