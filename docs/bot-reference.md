@@ -5,7 +5,7 @@ setting lives, and what the defaults, ranges and limits are. Everything here is 
 the addon source (`src/Config/Defaults.lua`, `src/Config/Panels/`, `src/Config/Config.lua`,
 `src/Locales/enUS.lua`, `src/Modules/`, `src/Core/`, `src/Api/V1.lua`).
 
-Addon version 5.49.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
+Addon version 5.50.0. Supported interface versions: 120107 (patch 12.1.7), 120105 (patch 12.1.5), 120100 (patch 12.1) and 16001 (Classic Beta 1.60). Author: Verz.
 Discord: https://discord.gg/UruPTPHHxK. Website: https://verzaddons.com.
 
 MiniAuras needs patch 12.1 or later. On 12.1 the game engine owns aura matching and display,
@@ -1175,10 +1175,10 @@ Settings: **Enabled** (single switch, applies everywhere, default on), **Reverse
 (0.5-2.0, step 0.05, default 1.0). A **Units** row picks the portraits: Player, Target, Focus,
 and Pet default on, and Target of target defaults off.
 
-**Milliseconds** shows decimals on the countdown once it drops below the global threshold in
+**Milliseconds** (since 5.50.0) shows decimals on the countdown once it drops below the global threshold in
 Misc, on the portrait icon and the interrupt icon.
 
-**Target of target** has no interrupt icon.
+**Target of target** (since 5.50.0) has no interrupt icon.
 
 **Show numbers** is the countdown text on the portrait icon and the interrupt icon. The cooldown
 swipe stays either way, and the global **Disable Numbers** in Misc still takes the text off

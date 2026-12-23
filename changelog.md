@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.50.0
 
 - Added a Milliseconds option to portraits, which shows decimals on the countdown. It is off by default.
 - Added a "Target of target" option to portraits, which shows icons on the target of target frame. It is off by default.
